@@ -167,7 +167,7 @@ struct ActivityList: View {
                         HStack(alignment: .top, spacing: 10) {
                             Avatar(user: User(id: item.user_id, display_name: item.user_name), size: 32)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(Text(item.user_name).bold()) \(item.comment.map { "\(item.reply ? "trả lời bạn" : "bình luận"): \($0)" } ?? "thích bài của bạn")")
+                                Text("\(Text(item.user_name).bold()) \(item.comment.map { "\(item.reply ? "trả lời bạn" : "bình luận"): \($0)" } ?? (item.tag ? "gắn thẻ bạn trong một bài" : "thả \(item.emoji ?? "❤️") vào bài của bạn"))")
                                     .lineLimit(2)
                                 if !item.post_text.isEmpty {
                                     Text(item.post_text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -197,6 +197,8 @@ struct PostCard: View {
     @State private var draft = ""
     @State private var replyingTo: Comment?
     @State private var editing = false
+    @State private var sharing = false
+    @State private var viewingOriginal: Post?
 
     init(model: AppModel, post: Post, changed: @escaping () -> Void) {
         self.model = model
@@ -238,18 +240,45 @@ struct PostCard: View {
                     }
                 }
             }
+            if !post.tags.isEmpty {
+                Text("Cùng với \(post.tags.map(\.display_name).joined(separator: ", "))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             if !post.text.isEmpty { Text(post.text).textSelection(.enabled) }
+            if post.shared { originalCard }
             if post.image_count > 0 { PostPhotos(model: model, post: post) }
             HStack(spacing: 18) {
                 Button { toggleLike() } label: {
-                    Label("\(post.likes)", systemImage: post.liked ? "heart.fill" : "heart")
-                        .foregroundStyle(post.liked ? .red : .primary)
+                    HStack(spacing: 4) {
+                        if let reaction = post.reaction {
+                            Text(reaction)
+                        } else {
+                            Image(systemName: "heart")
+                        }
+                        Text("\(post.likes)")
+                        if post.reactions.contains(where: { $0 != post.reaction }) {
+                            Text(post.reactions.filter { $0 != post.reaction }.prefix(3).joined())
+                        }
+                    }
                 }
-                .accessibilityLabel(post.liked ? "Bỏ thích" : "Thích")
+                .accessibilityLabel(post.liked ? "Bỏ cảm xúc" : "Thích")
+                .contextMenu {
+                    ForEach(Post.emojis, id: \.self) { emoji in Button(emoji) { react(emoji) } }
+                }
+                Menu {
+                    ForEach(Post.emojis, id: \.self) { emoji in Button(emoji) { react(emoji) } }
+                } label: { Image(systemName: "face.smiling") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Chọn cảm xúc")
                 Button { comments == nil ? loadComments() : (comments = nil) } label: {
                     Label("\(post.comments)", systemImage: "bubble.right")
                 }
                 .accessibilityLabel("Bình luận")
+                // Bài riêng tư và khoảnh khắc không chia sẻ được.
+                if !post.private && !post.moment && (!post.shared || post.original != nil) {
+                    Button { sharing = true } label: { Image(systemName: "arrowshape.turn.up.right") }
+                        .help("Chia sẻ")
+                }
             }
             .buttonStyle(.plain)
             if let comments {
@@ -287,6 +316,8 @@ struct PostCard: View {
         .padding(14)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
         .onChange(of: source) { post = source }
+        .sheet(isPresented: $sharing) { SharePostSheet(model: model, post: post, shared: changed) }
+        .sheet(item: $viewingOriginal) { PostSheet(model: model, post: $0, changed: changed) }
         .sheet(isPresented: $editing) {
             EditPostSheet(model: model, post: post) {
                 model.perform {
@@ -306,10 +337,42 @@ struct PostCard: View {
 
     private func toggleLike() {
         model.perform {
-            let on = !post.liked
-            try await model.session?.like(on, postId: post.id)
-            post.liked = on
-            post.likes += on ? 1 : -1
+            try await model.session?.like(!post.liked, postId: post.id)
+            try await refreshPost()
+        }
+    }
+
+    private func react(_ emoji: String) {
+        model.perform {
+            try await model.session?.react(emoji, postId: post.id)
+            try await refreshPost()
+        }
+    }
+
+    private func refreshPost() async throws {
+        if let fresh = try await model.session?.post(post.id) { post = fresh }
+    }
+
+    @ViewBuilder private var originalCard: some View {
+        if let original = post.original {
+            Button {
+                model.perform { viewingOriginal = try await model.session?.post(original.id) }
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(original.author_name).bold()
+                    if !original.text.isEmpty { Text(original.text).lineLimit(4) }
+                    if original.image_count > 0 {
+                        Label("\(original.image_count) ảnh", systemImage: "photo").font(.caption)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .buttonStyle(.plain)
+        } else {
+            Text("Bài gốc không còn hoặc bạn không được xem")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 

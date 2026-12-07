@@ -35,3 +35,11 @@ pub struct NewReport {
     #[serde(default)]
     pub note: String,
 }
+
+#[derive(Serialize, Deserialize)]
+pub struct Suggestion {
+    pub id: uuid::Uuid,
+    pub display_name: String,
+    /// Số bạn chung.
+    pub mutual: i64,
+}

@@ -8,7 +8,7 @@ use axum::{
     Json,
 };
 use base64::{prelude::BASE64_STANDARD, Engine};
-use openzel_protocol::{Activity, ActivitySeen, Comment, EditPost, NewComment, NewPost, Post, PostCreated};
+use openzel_protocol::{Activity, ActivitySeen, Comment, EditPost, NewComment, NewPost, Original, Post, PostCreated, User};
 use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -18,6 +18,8 @@ use crate::{invalid, social, ApiError, App, Session, TOO_MANY};
 /// Một ảnh tối đa 512 KB.
 const MAX_IMAGE: usize = 512 * 1024;
 const MAX_IMAGES: usize = 4;
+const MAX_TAGS: usize = 20;
+const REACTIONS: [&str; 6] = ["❤️", "👍", "😂", "😮", "😢", "😡"];
 /// Cả yêu cầu đăng bài: 4 ảnh dạng base64 và chữ.
 pub(crate) const MAX_BODY: usize = 3 * 1024 * 1024;
 const NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "not_found");
@@ -73,7 +75,12 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<PostCreated>), ApiError> {
     let text = req.text.trim();
     let (max_text, max_images) = if req.moment { (200, 1) } else { (2000, MAX_IMAGES) };
-    if req.images.len() > max_images || !valid_text(text, max_text, !req.images.is_empty()) {
+    let sharing = req.share.is_some();
+    // Bài chia sẻ không kèm ảnh riêng và không phải khoảnh khắc.
+    if req.images.len() > max_images
+        || (sharing && (req.moment || !req.images.is_empty()))
+        || !valid_text(text, max_text, !req.images.is_empty() || sharing)
+    {
         return Err(invalid("invalid_post"));
     }
     let images: Vec<Vec<u8>> = req
@@ -82,6 +89,41 @@ pub(crate) async fn create(
         .map(|i| jpeg(i))
         .collect::<Option<_>>()
         .ok_or(invalid("invalid_image"))?;
+    let mut tags = req.tags;
+    tags.sort();
+    tags.dedup();
+    if tags.len() > MAX_TAGS || (req.private && !tags.is_empty()) {
+        return Err(invalid("invalid_tags"));
+    }
+    let friends: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM friendships f WHERE f.status = 'accepted'
+           AND ((f.user_low = $1 AND f.user_high = ANY($2)) OR (f.user_high = $1 AND f.user_low = ANY($2)))",
+    )
+    .bind(session.user_id)
+    .bind(&tags)
+    .fetch_one(&app.db)
+    .await?;
+    if friends != tags.len() as i64 {
+        return Err(invalid("invalid_tags"));
+    }
+    // Chia sẻ một bài chia sẻ thì trỏ về bài gốc. Chỉ chia sẻ được bài mình xem được và không riêng tư.
+    let original = match req.share {
+        Some(target) => Some(
+            sqlx::query_scalar::<_, Uuid>(concat!(
+                "SELECT p.id FROM posts p
+                 WHERE p.id = (SELECT CASE WHEN shared THEN shared_id ELSE id END FROM posts WHERE id = $2)
+                   AND NOT p.private AND p.expires_at IS NULL
+                   AND EXISTS (SELECT 1 FROM posts s WHERE s.id = $2 AND (s.author_id = $1 OR NOT s.private)) AND ",
+                visible!()
+            ))
+            .bind(session.user_id)
+            .bind(target)
+            .fetch_optional(&app.db)
+            .await?
+            .ok_or(NOT_FOUND)?,
+        ),
+        None => None,
+    };
     if !app.posts.take(&session.user_id.to_string()) {
         return Err(TOO_MANY);
     }
@@ -90,14 +132,16 @@ pub(crate) async fn create(
     // Dọn luôn khoảnh khắc đã hết hạn.
     sqlx::query("DELETE FROM posts WHERE expires_at <= now()").execute(&mut *tx).await?;
     sqlx::query(
-        "INSERT INTO posts (id, author_id, body, expires_at, private)
-         VALUES ($1, $2, $3, CASE WHEN $4 THEN now() + interval '24 hours' END, $5)",
+        "INSERT INTO posts (id, author_id, body, expires_at, private, shared, shared_id)
+         VALUES ($1, $2, $3, CASE WHEN $4 THEN now() + interval '24 hours' END, $5, $6, $7)",
     )
     .bind(id)
     .bind(session.user_id)
     .bind(text)
     .bind(req.moment)
     .bind(req.private)
+    .bind(sharing)
+    .bind(original)
     .execute(&mut *tx)
     .await?;
     for (position, data) in images.into_iter().enumerate() {
@@ -108,7 +152,15 @@ pub(crate) async fn create(
             .execute(&mut *tx)
             .await?;
     }
+    for user in &tags {
+        sqlx::query("INSERT INTO post_tags (post_id, user_id) VALUES ($1, $2)")
+            .bind(id)
+            .bind(user)
+            .execute(&mut *tx)
+            .await?;
+    }
     tx.commit().await?;
+    social::changed(&app, &tags);
     Ok((StatusCode::CREATED, Json(PostCreated { id })))
 }
 
@@ -121,7 +173,7 @@ pub(crate) async fn edit(
 ) -> Result<StatusCode, ApiError> {
     let text = req.text.trim();
     let found: Option<(bool, bool)> = sqlx::query_as(
-        "SELECT expires_at IS NOT NULL, EXISTS (SELECT 1 FROM post_images i WHERE i.post_id = p.id)
+        "SELECT expires_at IS NOT NULL, shared OR EXISTS (SELECT 1 FROM post_images i WHERE i.post_id = p.id)
          FROM posts p WHERE id = $1 AND author_id = $2",
     )
     .bind(id)
@@ -151,7 +203,7 @@ pub(crate) struct Feed {
     before: Option<i64>,
 }
 
-type PostRow = (Uuid, i64, Uuid, String, String, i64, String, i64, bool, i64, bool, bool);
+type PostRow = (Uuid, i64, Uuid, String, String, i64, String, i64, bool, i64, bool, bool, bool, Option<Uuid>, bool);
 
 /// Các bài người `me` được xem, mới trước. Tham số `None` thì không lọc theo nó.
 async fn query(
@@ -170,7 +222,7 @@ async fn query(
                   EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = $1),
                   (SELECT count(*) FROM post_comments c WHERE c.post_id = p.id AND "#,
         unblocked_comment!(),
-        "), p.private, p.edited FROM posts p JOIN users u ON u.id = p.author_id
+        "), p.private, p.edited, p.shared, p.shared_id, p.expires_at IS NOT NULL FROM posts p JOIN users u ON u.id = p.author_id
            WHERE ($2::bool IS NULL OR (p.expires_at IS NOT NULL) = $2)
              AND ($3::uuid IS NULL OR p.author_id = $3) AND ($4::bigint IS NULL OR p.seq < $4)
              AND ($5::uuid IS NULL OR p.id = $5)
@@ -185,23 +237,71 @@ async fn query(
     .bind(id)
     .fetch_all(db)
     .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();
+    let tags: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT t.post_id, u.id, u.display_name FROM post_tags t JOIN users u ON u.id = t.user_id
+         WHERE t.post_id = ANY($2) AND NOT EXISTS (
+             SELECT 1 FROM blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+                OR (b.blocker_id = u.id AND b.blocked_id = $1))
+         ORDER BY u.display_name, u.id",
+    )
+    .bind(me)
+    .bind(&ids)
+    .fetch_all(db)
+    .await?;
+    let reactions: Vec<(Uuid, String, bool)> = sqlx::query_as(
+        "SELECT post_id, emoji, bool_or(user_id = $1) FROM post_likes WHERE post_id = ANY($2)
+         GROUP BY post_id, emoji ORDER BY count(*) DESC, emoji",
+    )
+    .bind(me)
+    .bind(&ids)
+    .fetch_all(db)
+    .await?;
+    let shared: Vec<Uuid> = rows.iter().filter_map(|r| r.13).collect();
+    // Bài gốc chỉ hiện cho người vốn xem được nó.
+    let originals: Vec<(Uuid, Uuid, String, String, i64)> = sqlx::query_as(concat!(
+        "SELECT p.id, p.author_id, u.display_name, p.body,
+                (SELECT count(*) FROM post_images i WHERE i.post_id = p.id)
+         FROM posts p JOIN users u ON u.id = p.author_id WHERE p.id = ANY($2) AND ",
+        visible!()
+    ))
+    .bind(me)
+    .bind(&shared)
+    .fetch_all(db)
+    .await?;
     Ok(rows
         .into_iter()
-            .map(|(id, seq, author_id, author_name, text, image_count, created_at, likes, liked, comments, private, edited)| Post {
-                id,
-                seq,
-                author_id,
-                author_name,
-                text,
-                image_count,
-                created_at,
-                likes,
-                liked,
-                comments,
-                private,
-                edited,
-            })
-            .collect())
+        .map(|(id, seq, author_id, author_name, text, image_count, created_at, likes, liked, comments, private, edited, shared, shared_id, moment)| Post {
+            moment,
+            tags: tags
+                .iter()
+                .filter(|t| t.0 == id)
+                .map(|t| User { id: t.1, display_name: t.2.clone() })
+                .collect(),
+            reaction: reactions.iter().find(|r| r.0 == id && r.2).map(|r| r.1.clone()),
+            reactions: reactions.iter().filter(|r| r.0 == id).map(|r| r.1.clone()).collect(),
+            original: originals.iter().find(|o| Some(o.0) == shared_id).map(|o| Original {
+                id: o.0,
+                author_id: o.1,
+                author_name: o.2.clone(),
+                text: o.3.clone(),
+                image_count: o.4,
+            }),
+            shared,
+            id,
+            seq,
+            author_id,
+            author_name,
+            text,
+            image_count,
+            created_at,
+            likes,
+            liked,
+            comments,
+            private,
+            edited,
+        })
+        .collect())
 }
 
 pub(crate) async fn list(
@@ -221,7 +321,7 @@ pub(crate) async fn one(
     Ok(Json(posts.pop().ok_or(NOT_FOUND)?))
 }
 
-type ActivityRow = (Uuid, Uuid, String, Option<String>, String, String, bool, bool);
+type ActivityRow = (Uuid, Uuid, String, Option<String>, String, String, bool, bool, bool, Option<String>);
 
 /// 30 mục mới nhất: thích và bình luận vào bài của mình, trả lời bình luận của mình.
 pub(crate) async fn activity(
@@ -232,15 +332,20 @@ pub(crate) async fn activity(
         r#"SELECT c.post_id, c.author_id, u.display_name, c.body, p.body,
                   to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
                   c.created_at > me.posts_seen_at,
-                  COALESCE(parent.author_id = $1, false)
-           FROM (SELECT post_id, author_id, body, created_at, parent_id FROM post_comments
+                  COALESCE(parent.author_id = $1, false), c.tagged IS NOT NULL, c.emoji
+           FROM (SELECT post_id, author_id, body, created_at, parent_id, NULL::uuid AS tagged, NULL::text AS emoji
+                 FROM post_comments
                  UNION ALL
-                 SELECT post_id, user_id, NULL, created_at, NULL FROM post_likes) c
+                 SELECT post_id, user_id, NULL, created_at, NULL, NULL, emoji FROM post_likes
+                 UNION ALL
+                 SELECT t.post_id, s.author_id, NULL, s.created_at, NULL, t.user_id, NULL
+                 FROM post_tags t JOIN posts s ON s.id = t.post_id) c
            LEFT JOIN post_comments parent ON parent.id = c.parent_id
            JOIN posts p ON p.id = c.post_id
            JOIN users u ON u.id = c.author_id
            JOIN users me ON me.id = $1
-           WHERE (p.author_id = $1 OR parent.author_id = $1) AND c.author_id <> $1 AND "#,
+           WHERE (c.tagged = $1 OR (c.tagged IS NULL AND (p.author_id = $1 OR parent.author_id = $1)))
+             AND c.author_id <> $1 AND "#,
         visible!(),
         " AND ",
         unblocked_comment!(),
@@ -251,7 +356,7 @@ pub(crate) async fn activity(
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(post_id, user_id, user_name, comment, post_text, created_at, unread, reply)| Activity {
+            .map(|(post_id, user_id, user_name, comment, post_text, created_at, unread, reply, tag, emoji)| Activity {
                 post_id,
                 user_id,
                 user_name,
@@ -260,6 +365,8 @@ pub(crate) async fn activity(
                 created_at,
                 unread,
                 reply,
+                tag,
+                emoji,
             })
             .collect(),
     ))
@@ -318,15 +425,29 @@ pub(crate) async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+pub(crate) struct React {
+    emoji: Option<String>,
+}
+
 pub(crate) async fn like(
     State(app): State<App>,
     session: Session,
     Path(id): Path<Uuid>,
+    Query(react): Query<React>,
 ) -> Result<StatusCode, ApiError> {
+    let emoji = react.emoji.unwrap_or_else(|| REACTIONS[0].into());
+    if !REACTIONS.contains(&emoji.as_str()) {
+        return Err(invalid("invalid_reaction"));
+    }
     let author = author_of(&app.db, session.user_id, id).await?;
-    sqlx::query("INSERT INTO post_likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+    sqlx::query(
+        "INSERT INTO post_likes (post_id, user_id, emoji) VALUES ($1, $2, $3)
+         ON CONFLICT (post_id, user_id) DO UPDATE SET emoji = $3",
+    )
         .bind(id)
         .bind(session.user_id)
+        .bind(emoji)
         .execute(&app.db)
         .await?;
     social::changed(&app, &[author]);

@@ -15,6 +15,12 @@ pub struct NewPost {
     /// Chỉ mình người đăng xem được.
     #[serde(default)]
     pub private: bool,
+    /// Bạn bè được gắn thẻ.
+    #[serde(default)]
+    pub tags: Vec<Uuid>,
+    /// Chia sẻ lại bài này.
+    #[serde(default)]
+    pub share: Option<Uuid>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -42,6 +48,26 @@ pub struct Post {
     pub comments: i64,
     pub private: bool,
     pub edited: bool,
+    /// Khoảnh khắc 24 giờ.
+    pub moment: bool,
+    pub tags: Vec<crate::User>,
+    /// Cảm xúc người gọi đã thả.
+    pub reaction: Option<String>,
+    /// Các cảm xúc có trên bài, nhiều trước.
+    pub reactions: Vec<String>,
+    /// Bài này chia sẻ lại bài khác.
+    pub shared: bool,
+    /// `None` khi bài gốc đã xoá hoặc người gọi không được xem.
+    pub original: Option<Original>,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Original {
+    pub id: Uuid,
+    pub author_id: Uuid,
+    pub author_name: String,
+    pub text: String,
+    pub image_count: i64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -74,6 +100,10 @@ pub struct Activity {
     pub post_text: String,
     /// Trả lời bình luận của mình.
     pub reply: bool,
+    /// Mình được gắn thẻ trong bài này.
+    pub tag: bool,
+    /// Cảm xúc đã thả, khi mục này là cảm xúc.
+    pub emoji: Option<String>,
     pub created_at: String,
     pub unread: bool,
 }

@@ -17,6 +17,7 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/logout", post(auth::logout))
         .route("/v1/account/delete", post(account::remove))
         .route("/v1/reports", post(reports::create))
+        .route("/v1/suggestions", get(social::suggestions))
         .route("/v1/users", get(social::find_user))
         .route("/v1/friends", get(social::list_friends))
         .route("/v1/friends/{user_id}", post(social::add_friend).delete(social::remove_friend))

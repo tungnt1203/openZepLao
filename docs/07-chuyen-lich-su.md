@@ -1,6 +1,6 @@
 # openZel: Chuyển lịch sử sang máy mới
 
-Trạng thái: đã duyệt ngày 2026-12-07, bước 1 và 2 xong. Thay quyết định "thiết bị mới chưa nhận lịch sử cũ" ở `05`.
+Trạng thái: đã duyệt ngày 2026-12-07, bước 1, 2 và 3 xong. Thay quyết định "thiết bị mới chưa nhận lịch sử cũ" ở `05`.
 
 ## Mục tiêu
 Đăng nhập máy mới, bấm xác nhận trên máy cũ, máy mới có lịch sử chat, kể cả "Cloud của tôi".
@@ -11,7 +11,7 @@ Ngoài phạm vi: sao lưu lên server. Mất hết thiết bị vẫn mất l�
 1. Máy mới đăng nhập, chọn "Lấy tin nhắn từ máy khác"
 2. Các máy cũ đang mở hiện yêu cầu, kèm tên máy mới
 3. Hai máy trao khoá tạm (X25519) qua server và cùng hiện một mã 6 số
-4. Người dùng thấy hai mã giống nhau thì bấm đồng ý trên máy cũ
+4. Người dùng thấy hai mã giống nhau thì bấm đồng ý trên cả hai máy (máy mới cũng phải xác nhận, để không nhận gói giả)
 5. Máy cũ đóng gói lịch sử, mã hoá, tải lên; máy mới tải về, giải mã, gộp
 6. Server xoá gói sau khi máy mới nhận xong, hoặc sau 1 giờ
 

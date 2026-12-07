@@ -19,6 +19,8 @@ public final class Session: @unchecked Sendable {
     public var onChange: (@Sendable ([Chat]) -> Void)?
     /// Gọi khi người kia đang gõ.
     public var onTyping: (@Sendable (_ chatId: String, _ userId: String) -> Void)?
+    /// Gọi khi yêu cầu chuyển lịch sử của mình thay đổi.
+    public var onTransfer: (@Sendable () -> Void)?
     /// Có gửi "đã xem" cho người khác không.
     public var sendsReadReceipts = true
 
@@ -150,6 +152,8 @@ public final class Session: @unchecked Sendable {
             }
         case "typing":
             if let from = frame.from { onTyping?(frame.group ?? from, from) }
+        case "transfer":
+            onTransfer?()
         default:
             // Tin đẩy chỉ là tín hiệu: tải theo `seq` để luôn đúng thứ tự.
             // Chạy riêng để vòng đọc không bị chặn khi đang chờ ack.

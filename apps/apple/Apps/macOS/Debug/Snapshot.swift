@@ -118,6 +118,23 @@ enum Snapshot {
         try await save("cloud", output)
         try await lan.createPost("Sáng nay trời đẹp quá!", images: [sample(.systemTeal), sample(.systemOrange)])
         try await minh.createPost("Đang ở quán quen ☕️", images: [], moment: true)
+        // Chuyển lịch sử: một "máy" nữa của cùng tài khoản đóng vai máy kia.
+        let other = try await Session.login(
+            server: server, phone: mine, password: password,
+            directory: root.appendingPathComponent("may-hai"), keys: Keys(), deviceName: "MacBook mới")
+        try await model.refresh()
+        try await render("cai-dat-thiet-bi", SettingsSheet(model: model, section: .devices).environment(model), output)
+        _ = try await other.requestHistory()
+        if let offer = try await me.historyOffer() {
+            try await render("chuyen-may-cu", TransferSheet(model: model, offer: offer).environment(model), output)
+        }
+        // Máy này xin, máy kia nhận sau một chút để hộp thoại hiện mã.
+        let accepting = Task {
+            try await Task.sleep(for: .milliseconds(500))
+            if let offer = try await other.historyOffer() { _ = try await other.accept(offer) }
+        }
+        try await render("chuyen-may-moi", TransferSheet(model: model).environment(model), output, wait: 4)
+        try await accepting.value
         model.tab = .diary
         try await save("nhat-ky", output)
         try await render(
@@ -137,7 +154,7 @@ enum Snapshot {
     }
 
     /// Chụp một khung không nằm trong cửa sổ chính, ví dụ hộp thoại.
-    private static func render(_ name: String, _ content: some View, _ output: URL) async throws {
+    private static func render(_ name: String, _ content: some View, _ output: URL, wait: Int = 1) async throws {
         let host = NSHostingView(rootView: content)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.borderless],
@@ -146,7 +163,7 @@ enum Snapshot {
         window.contentView = host
         window.orderFront(nil)
         defer { window.close() }
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: .seconds(wait))
         guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: image)
         try image.representation(using: .png, properties: [:])?.write(to: output.appendingPathComponent("\(name).png"))

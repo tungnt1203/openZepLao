@@ -20,6 +20,7 @@ struct SettingsSheet: View {
     @Bindable var model: AppModel
     @State var section = Section.privacy
     @Environment(\.dismiss) private var dismiss
+    @State private var fetchingHistory = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -55,6 +56,7 @@ struct SettingsSheet: View {
         }
         .frame(width: 600, height: 420)
         .background(Theme.panel)
+        .sheet(isPresented: $fetchingHistory) { TransferSheet(model: model) }
     }
 
     @ViewBuilder private var privacy: some View {
@@ -82,7 +84,13 @@ struct SettingsSheet: View {
         }
     }
 
-    private var devices: some View {
+    @ViewBuilder private var devices: some View {
+        if model.devices.count > 1 {
+            Button("Lấy tin nhắn từ máy khác", systemImage: "arrow.down.circle") { fetchingHistory = true }
+            Text("Dùng khi máy này mới đăng nhập và chưa có tin cũ. Máy kia phải đang mở openZel.")
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
+        }
         ForEach(model.devices) { device in
             let name = device.name.isEmpty ? "Thiết bị không tên" : device.name
             HStack(spacing: 10) {

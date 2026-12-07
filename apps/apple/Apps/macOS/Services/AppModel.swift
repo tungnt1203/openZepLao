@@ -18,6 +18,8 @@ final class AppModel {
     var blocked: [User] = []
     var devices: [DeviceInfo] = []
     var atDeviceLimit = false
+    /// Máy khác của mình đang xin lịch sử.
+    var historyOffer: HistoryOffer?
     var selected: User?
     var error: String?
     var profiles: [String: Profile] = [:]
@@ -91,6 +93,10 @@ final class AppModel {
             "not_ready": "Người này chưa sẵn sàng nhận tin",
             "pending_limit": "Chờ người nhận chấp nhận rồi mới gửi tiếp được",
             "too_many_requests": "Thao tác quá nhanh, thử lại sau",
+            "transfer_gone": "Yêu cầu đã bị huỷ hoặc hết hạn",
+            "transfer_state": "Máy khác đã nhận yêu cầu này",
+            "key_mismatch": "Khoá không khớp nên đã dừng để an toàn",
+            "history_too_large": "Lịch sử quá lớn, chưa chuyển được",
             "device_limit": "Tài khoản đã đủ 5 thiết bị",
             "not_sent": "Chưa gửi được, hãy gửi lại",
             "file_too_large": "File phải nhỏ hơn 25 MB và không rỗng",
@@ -158,6 +164,9 @@ final class AppModel {
                 Task { @MainActor in self?.showTyping(chat, user) }
             }
             session.sendsReadReceipts = sendsReadReceipts
+            session.onTransfer = { [weak self] in
+                Task { @MainActor in try? await self?.checkHistoryOffer() }
+            }
             notifications.onOpen = { [weak self] id in
                 guard let self else { return }
                 if id == "diary" { return self.tab = .diary }
@@ -405,8 +414,16 @@ final class AppModel {
         friends = try await session.friends()
         blocked = try await session.blocked()
         devices = try await session.devices()
+        try await checkHistoryOffer()
         try await loadProfiles()
         try await loadActivity()
+    }
+
+    /// Đang hỏi người dùng rồi thì giữ nguyên, hộp thoại tự lo phần còn lại.
+    func checkHistoryOffer() async throws {
+        guard let session, devices.count > 1 else { return }
+        let offer = try await session.historyOffer()
+        if self.session === session, historyOffer == nil { historyOffer = offer }
     }
 
     private func loadActivity() async throws {
@@ -439,6 +456,7 @@ final class AppModel {
         friends = FriendList()
         blocked = []
         devices = []
+        historyOffer = nil
         profiles = [:]
         avatars = [:]
         covers = [:]

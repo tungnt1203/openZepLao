@@ -10,6 +10,8 @@ public final class Session: @unchecked Sendable {
     // `device` và `data` chỉ được đụng tới bên trong `queue`.
     var device: Device
     var data: Snapshot
+    /// Khoá của phiên được nhớ.
+    var keys: (any KeyProvider)?
     let queue = SerialQueue()
     let pending = Pending()
     var socket: URLSessionWebSocketTask?
@@ -26,7 +28,7 @@ public final class Session: @unchecked Sendable {
     /// Có gửi "đã xem" cho người khác không.
     public var sendsReadReceipts = true
 
-    private init(me: User, api: API, store: Store, device: Device, data: Snapshot) {
+    init(me: User, api: API, store: Store, device: Device, data: Snapshot) {
         self.me = me
         self.api = api
         self.store = store
@@ -40,7 +42,7 @@ public final class Session: @unchecked Sendable {
     }
 
     /// Mã thiết bị này trên server.
-    public private(set) var deviceId = ""
+    public internal(set) var deviceId = ""
 
     public static func login(
         server: URL, phone: String, password: String, directory: URL, keys: KeyProvider = KeychainKeys(),
@@ -105,6 +107,9 @@ public final class Session: @unchecked Sendable {
             // Phải tải khoá trước khi người khác lấy được.
             try await session.uploadKeyPackages(count: 20, withLastResort: true)
         }
+        session.keys = keys
+        // Không nhớ được thì vẫn đăng nhập, lần sau gõ lại.
+        try? SavedSession(server: server.absoluteString, token: login.token, user: me).write(directory, keys)
         return session
     }
 

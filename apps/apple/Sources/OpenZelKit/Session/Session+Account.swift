@@ -55,6 +55,7 @@ extension Session {
         listener?.cancel()
         socket?.cancel()
         await pending.failAll()
+        forgetSaved()
         _ = try? await api.request("POST", "/v1/logout")
         // Chờ việc đang chạy xong rồi mới nhả file.
         try? await queue.run { [self] in store.lock.release() }
@@ -66,6 +67,7 @@ extension Session {
         listener?.cancel()
         socket?.cancel()
         await pending.failAll()
+        forgetSaved()
         try? await queue.run { [self] in
             for file in data.chats.values.flatMap(\.lines).compactMap(\.file) {
                 if let path = try? cachePath(file.id) { try? FileManager.default.removeItem(at: path) }

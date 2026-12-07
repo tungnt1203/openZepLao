@@ -28,4 +28,19 @@ func accountFlow(_ world: World, group: User) async throws {
     check(chat?.members?.map(\.id) == [b.me.id] && chat?.member(b.me.id)?.admin == true, "nguoi con lai len truong nhom")
     try await b.send("con lai minh", to: group)
     check(await b.chats().first { $0.id == group.id }?.lines.last?.failed == nil, "nhom van gui duoc")
+
+    // Nho dang nhap: mo lai khong can mat khau, tin cu con do.
+    let folder = b.store.directory
+    let before = await b.chats().count
+    await b.close()
+    let elsewhere = URL(string: "http://127.0.0.1:1")!
+    check(try Session.resume(server: elsewhere, directory: folder, keys: keys) == nil, "server khac thi khong dung phien cu")
+    guard let again = try Session.resume(server: server, directory: folder, keys: keys) else {
+        return check(false, "mo lai phien da nho")
+    }
+    check(await again.chats().count == before && again.me.id == b.me.id, "mo lai thay tin cu ngay")
+    try await again.connect()
+    check(try await again.friends().friends.contains { $0.id == a.me.id } == false, "phien cu van goi duoc server")
+    await again.logout()
+    check(try Session.resume(server: server, directory: folder, keys: keys) == nil, "dang xuat thi quen phien")
 }

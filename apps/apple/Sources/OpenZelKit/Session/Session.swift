@@ -146,7 +146,7 @@ public final class Session: @unchecked Sendable {
         switch frame.type {
         case "ack":
             if let id = frame.client_msg_id, let conversation = frame.conversation_id, let seq = frame.seq {
-                await pending.resolve(id, .success(.init(conversationId: conversation, seq: seq)))
+                await pending.resolve(id, .success(.init(conversationId: conversation, seq: seq, ttl: frame.ttl)))
             }
         case "error":
             if let id = frame.client_msg_id {

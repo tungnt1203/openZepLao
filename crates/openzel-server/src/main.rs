@@ -19,6 +19,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Err(e) = openzel_server::purge_transfers(&expired).await {
                 eprintln!("transfers: {e}");
             }
+            if let Err(e) = openzel_server::purge_messages(&expired).await {
+                eprintln!("messages: {e}");
+            }
             if let Err(e) = openzel_server::purge_files(&expired, files.as_ref()).await {
                 eprintln!("files: {e}");
             }

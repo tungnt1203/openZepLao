@@ -78,6 +78,7 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/users/{user_id}/key-packages/claim", post(devices::claim))
         .route("/v1/conversations", get(chat::list))
         .route("/v1/conversations/{id}/accept", post(chat::accept))
+        .route("/v1/conversations/{id}/timer", put(chat::set_timer))
         .route("/v1/conversations/{id}/group-info", get(chat::group_info))
         .route("/v1/conversations/{id}/messages", get(chat::history))
         .route("/v1/ws", get(chat::websocket))

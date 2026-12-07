@@ -137,7 +137,7 @@ extension Session {
     func remoteConversation(_ group: RemoteGroup) -> RemoteConversation {
         RemoteConversation(
             id: group.id, peer: User(id: group.id, display_name: group.name), last_seq: group.last_seq,
-            pending: false, device_keys: group.device_keys)
+            pending: false, device_keys: group.device_keys, ttl: group.ttl, ttl_by: group.ttl_by)
     }
 
     /// Cập nhật tên, thành viên của các nhóm, và đánh dấu nhóm mình không còn ở trong.
@@ -157,6 +157,7 @@ extension Session {
             chat.cloud = group.cloud
             chat.left = nil
             data.chats[group.id] = chat
+            applyTimer(group.ttl, by: group.ttl_by, peerId: group.id)
             guard let old else { continue }
             let before = Set(old.map(\.id))
             let after = Set(group.members.map(\.id))

@@ -23,6 +23,7 @@ use auth::Session;
 use error::{invalid, ApiError, INTERNAL, TOO_MANY};
 use state::App;
 
+pub use chat::purge as purge_messages;
 pub use files::purge as purge_files;
 pub use routes::router;
 pub use transfers::purge as purge_transfers;

@@ -134,7 +134,18 @@ async fn handle(app: &App, session: &Session, text: &str) -> Option<ServerFrame>
                     }
                 }
             }
-            ServerFrame::Ack { client_msg_id, conversation_id, seq }
+            // Máy gửi cần biết hạn để tự xoá bản của mình.
+            let ttl = sqlx::query_scalar("SELECT ttl FROM messages WHERE sender_id = $1 AND client_msg_id = $2")
+                .bind(session.user_id)
+                .bind(client_msg_id)
+                .fetch_optional(&app.db)
+                .await
+                .unwrap_or_else(|e| {
+                    eprintln!("database: {e}");
+                    None
+                })
+                .flatten();
+            ServerFrame::Ack { client_msg_id, conversation_id, seq, ttl }
         }
         Err(failure) => {
             let code = match failure {

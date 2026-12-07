@@ -2,7 +2,7 @@ import Foundation
 @testable import OpenZelKit
 
 /// Báo cáo và xoá tài khoản. Chạy cuối cùng vì xoá tài khoản A.
-func accountFlow(_ world: World) async throws {
+func accountFlow(_ world: World, group: User) async throws {
     let a = world.a, b = world.b
     try await a.unblock(b.me.id)
     try await b.unblock(a.me.id)
@@ -14,8 +14,6 @@ func accountFlow(_ world: World) async throws {
     try await b.report(userId: a.me.id, reason: .harassment)
     check((try? await a.report(postId: post.id, reason: .spam)) == nil, "khong tu bao cao minh")
 
-    let group = try await a.createGroup(name: "sap xoa", members: [b.me.id])
-    try await a.send("tin trong nhom", to: group)
     try await b.sync()
     check((try? await a.deleteAccount(password: "sai-mat-khau")) == nil, "sai mat khau thi khong xoa")
     check(try await b.posts(author: a.me.id).count == 1, "tai khoan con nguyen")

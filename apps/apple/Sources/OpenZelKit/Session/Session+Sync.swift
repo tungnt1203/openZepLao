@@ -12,6 +12,7 @@ extension Session {
             chat.conversationId = conversation.id
             chat.pending = conversation.pending
             data.chats[peerId] = chat
+            applyTimer(conversation.ttl, by: conversation.ttl_by, peerId: peerId)
             // Một hội thoại lỗi không được chặn các hội thoại khác.
             do {
                 try await pull(conversation)
@@ -24,7 +25,40 @@ extension Session {
                 try await reconcile(group)
             } catch { print("sync \(group.id): \(error)") }
         }
+        removeExpired(at: Date())
         try save()
+    }
+
+    func applyTimer(_ seconds: Int?, by user: String?, peerId: String) {
+        guard let chat = data.chats[peerId], chat.timer != seconds else { return }
+        data.chats[peerId]?.timer = seconds
+        let name = user == me.id ? "Bạn" : user.flatMap { chat.name(of: $0) } ?? chat.peer.display_name
+        let text = seconds == nil
+            ? "\(name) đã tắt tin tự xoá"
+            : "\(name) đã bật tin tự xoá sau \(Chat.timerName(seconds))"
+        notice(peerId, text, seq: chat.lastSeq)
+    }
+
+    /// Xoá tin đã quá hạn, kèm file trên máy, ghim và đoạn trích trong câu trả lời.
+    func removeExpired(at now: Date) {
+        for (peerId, chat) in data.chats {
+            let gone = chat.lines.filter { $0.expiresAt.map { $0 <= now } ?? false }
+            if gone.isEmpty { continue }
+            let ids = Set(gone.map(\.id))
+            for file in gone.compactMap(\.file) {
+                if let path = try? cachePath(file.id) { try? FileManager.default.removeItem(at: path) }
+            }
+            var lines = chat.lines.filter { !ids.contains($0.id) }
+            for index in lines.indices where lines[index].reply.map({ ids.contains($0.id) }) == true {
+                lines[index].reply?.text = "Tin đã tự xoá"
+            }
+            data.chats[peerId]?.lines = lines
+            data.chats[peerId]?.pins?.removeAll { ids.contains($0) }
+            if let unread = chat.unread {
+                let left = min(unread, lines.filter { $0.kind == .theirs }.count)
+                data.chats[peerId]?.unread = left > 0 ? left : nil
+            }
+        }
     }
 
     func notice(_ peerId: String, _ text: String, seq: Int) {
@@ -139,7 +173,9 @@ extension Session {
                 data.chats[peerId]?.lines.append(ChatLine(
                     id: message.client_msg_id, kind: own ? .mine : .theirs,
                     text: content.display, seq: message.seq, date: message.date, file: content.file,
-                    reply: content.quote, poll: content.poll, sticker: content.isSticker, preview: content.preview, sender: sender))
+                    reply: content.quote, poll: content.poll, sticker: content.isSticker, preview: content.preview,
+                    expiresAt: message.ttl.flatMap { ttl in message.date?.addingTimeInterval(Double(ttl)) },
+                    sender: sender))
                 if !own {
                     let unread = data.chats[peerId]?.unread ?? 0
                     data.chats[peerId]?.unread = unread + 1

@@ -50,6 +50,8 @@ pub struct Group {
     pub avatar: Option<Uuid>,
     /// "Cloud của tôi": chỉ có mình.
     pub cloud: bool,
+    pub ttl: Option<i32>,
+    pub ttl_by: Option<Uuid>,
 }
 
 #[derive(Serialize, Deserialize)]

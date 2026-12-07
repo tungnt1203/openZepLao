@@ -18,6 +18,9 @@ pub struct Conversation {
     pub pending: bool,
     /// Khoá chữ ký của mọi thiết bị đang hoạt động của hai người.
     pub device_keys: Vec<String>,
+    /// Tin gửi mới tự xoá sau bao nhiêu giây, và ai đặt.
+    pub ttl: Option<i32>,
+    pub ttl_by: Option<Uuid>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -48,6 +51,8 @@ pub struct Message {
     pub epoch: i64,
     pub ciphertext: String,
     pub created_at: String,
+    /// Tự xoá sau bao nhiêu giây kể từ `created_at`.
+    pub ttl: Option<i32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -71,7 +76,7 @@ pub enum ClientFrame {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ServerFrame {
-    Ack { client_msg_id: Uuid, conversation_id: Uuid, seq: i64 },
+    Ack { client_msg_id: Uuid, conversation_id: Uuid, seq: i64, ttl: Option<i32> },
     Message(Message),
     Typing {
         from: Uuid,
@@ -85,4 +90,10 @@ pub enum ServerFrame {
 #[derive(Serialize, Deserialize)]
 pub struct FileUploaded {
     pub id: Uuid,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Timer {
+    /// `None` là tắt.
+    pub seconds: Option<i32>,
 }

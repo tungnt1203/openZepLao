@@ -7,10 +7,13 @@ use uuid::Uuid;
 
 mod conversations;
 mod direct;
+mod expiry;
 mod socket;
 
 pub(crate) use conversations::{accept, group_info, history, list};
 pub(crate) use socket::websocket;
+pub use expiry::purge;
+pub(crate) use expiry::set_timer;
 
 pub(crate) const MAX_CIPHERTEXT: usize = 32 * 1024;
 const NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "not_found");

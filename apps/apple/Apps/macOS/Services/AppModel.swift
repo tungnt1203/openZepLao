@@ -413,6 +413,9 @@ final class AppModel {
     /// Mỗi tin đến hạn chỉ kêu một lần; nó còn trong danh sách tới khi người dùng bỏ.
     private func checkReminders() {
         now = Date()
+        if chats.contains(where: { $0.lines.contains { $0.expiresAt.map { $0 <= now } ?? false } }) {
+            perform { [self] in try await session?.expire() }
+        }
         for chat in chats {
             for line in chat.reminders(at: now) where reminded.insert(line.id).inserted {
                 notifications.show(chatId: chat.id, title: chat.peer.display_name, body: "Đến giờ bạn hẹn nhắc")

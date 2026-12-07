@@ -24,6 +24,8 @@ public struct ChatLine: Codable, Identifiable, Hashable {
     public var preview: LinkPreview?
     /// Giờ cần nhắc lại tin này, chỉ trên máy này.
     public var remindAt: Date?
+    /// Tin tự xoá: đến giờ này thì xoá khỏi máy.
+    public var expiresAt: Date?
     /// Id người gửi; chỉ ghi trong nhóm.
     public var sender: String?
 }
@@ -79,6 +81,12 @@ public struct Chat: Codable, Identifiable, Hashable {
     public var muted: Bool?
     /// Cất khỏi danh sách chính, chỉ trên máy này.
     public var archived: Bool?
+    /// Tin gửi mới tự xoá sau bao nhiêu giây.
+    public var timer: Int?
+    public static let timers = [86_400, 604_800, 7_776_000]
+    public static func timerName(_ seconds: Int?) -> String {
+        seconds.map { "\($0 / 86_400) ngày" } ?? "Tắt"
+    }
     /// Chữ đang gõ dở và nhãn phân loại, chỉ trên máy này.
     public var draft: String?
     public var label: String?

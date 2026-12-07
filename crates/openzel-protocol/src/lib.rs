@@ -8,6 +8,7 @@ mod chat;
 mod group;
 mod post;
 mod profile;
+mod transfer;
 
 pub use account::*;
 pub use social::*;
@@ -16,3 +17,4 @@ pub use chat::*;
 pub use group::*;
 pub use post::*;
 pub use profile::*;
+pub use transfer::*;

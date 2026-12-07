@@ -9,6 +9,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     openzel_server::migrate(&db).await?;
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     println!("openzel-server: http://{addr}");
+    // Gói lịch sử quá hạn phải bị xoá kể cả khi không ai gọi tới.
+    let expired = db.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            every.tick().await;
+            if let Err(e) = openzel_server::purge_transfers(&expired).await {
+                eprintln!("transfers: {e}");
+            }
+        }
+    });
     let app = openzel_server::router(db).into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(listener, app).await?;
     Ok(())

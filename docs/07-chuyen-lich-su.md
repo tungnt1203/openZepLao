@@ -1,6 +1,6 @@
 # openZel: Chuyển lịch sử sang máy mới
 
-Trạng thái: đã duyệt ngày 2026-12-07, bước 1 xong. Thay quyết định "thiết bị mới chưa nhận lịch sử cũ" ở `05`.
+Trạng thái: đã duyệt ngày 2026-12-07, bước 1 và 2 xong. Thay quyết định "thiết bị mới chưa nhận lịch sử cũ" ở `05`.
 
 ## Mục tiêu
 Đăng nhập máy mới, bấm xác nhận trên máy cũ, máy mới có lịch sử chat, kể cả "Cloud của tôi".
@@ -38,7 +38,7 @@ Server chuyển khoá tạm nên có thể đứng giữa. Mã 6 số chỉ ch�
 ## Server cần thêm
 - API tạo yêu cầu, trao khoá, tải gói lên và xuống; chỉ giữa các thiết bị của cùng một người
 - Mỗi người một yêu cầu đang mở, hết hạn sau 10 phút nếu không được đồng ý
-- Gói tối đa 25 MB mỗi phần, chia phần nếu lớn hơn
+- Gói tối đa 25 MB mỗi phần, tối đa 20 phần; giữ trong database
 
 ## Các bước làm
 | Bước | Việc | Xong khi |

@@ -301,14 +301,20 @@ final class Store {
                 if chat.lines == old?.lines { continue }
                 var before: [String: ChatLine] = [:]
                 for line in old?.lines ?? [] { before[lineKey(peerId, line)] = line }
+                // Số thứ tự phải tăng dần; chèn tin vào giữa thì đánh số lại các dòng sau nó.
+                var last = -1
                 for line in chat.lines {
                     let name = lineKey(peerId, line)
-                    if before.removeValue(forKey: name) == line { continue }
-                    if order[name] == nil {
+                    let unchanged = before.removeValue(forKey: name) == line
+                    if let known = order[name], known > last {
+                        last = known
+                        if unchanged { continue }
+                    } else {
                         order[name] = nextOrder
+                        last = nextOrder
                         nextOrder += 1
                     }
-                    let row = LineRow(peerId: peerId, order: order[name]!, line: line)
+                    let row = LineRow(peerId: peerId, order: last, line: line)
                     try put(name, JSONEncoder().encode(row))
                 }
                 for name in before.keys {

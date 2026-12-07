@@ -15,12 +15,14 @@ mod profile;
 mod routes;
 mod social;
 mod state;
+mod transfers;
 
 use auth::Session;
 use error::{invalid, ApiError, INTERNAL, TOO_MANY};
 use state::App;
 
 pub use routes::router;
+pub use transfers::purge as purge_transfers;
 
 use sqlx::PgPool;
 

@@ -27,6 +27,7 @@ pub(crate) struct App {
     pub(crate) avatar_uploads: Arc<Limiter>,
     pub(crate) posts: Arc<Limiter>,
     pub(crate) comments: Arc<Limiter>,
+    pub(crate) transfers: Arc<Limiter>,
     pub(crate) hub: Arc<hub::Hub>,
     /// Dùng khi số không tồn tại, để thời gian trả lời không lộ điều đó.
     pub(crate) dummy_hash: Arc<str>,
@@ -55,6 +56,7 @@ impl App {
             avatar_uploads: Arc::new(Limiter::new(20, Duration::from_secs(60 * 60))),
             posts: Arc::new(Limiter::new(20, Duration::from_secs(60 * 60))),
             comments: Arc::new(Limiter::new(60, Duration::from_secs(60 * 60))),
+            transfers: Arc::new(Limiter::new(10, Duration::from_secs(60 * 60))),
             hub: Arc::default(),
             dummy_hash: auth::hash_blocking("khong-phai-mat-khau-that").expect("argon2").into(),
         }

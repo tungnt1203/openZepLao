@@ -7,7 +7,7 @@ use axum::{
 };
 use sqlx::PgPool;
 
-use crate::{auth, chat, devices, files, groups, posts, profile, social, App};
+use crate::{auth, chat, devices, files, groups, posts, profile, social, transfers, App};
 
 pub fn router(db: PgPool) -> Router {
     let app = App::new(db);
@@ -27,6 +27,10 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/groups/{id}/requests/{user_id}", post(groups::approve).delete(groups::reject))
         .route("/v1/join", post(groups::join))
         .route("/v1/cloud", post(groups::cloud))
+        .route("/v1/transfers", get(transfers::current).post(transfers::create))
+        .route("/v1/transfers/{id}", axum::routing::delete(transfers::remove))
+        .route("/v1/transfers/{id}/old-key", put(transfers::old_key))
+        .route("/v1/transfers/{id}/new-key", put(transfers::new_key))
         .route("/v1/blocks", get(social::list_blocks))
         .route("/v1/blocks/{user_id}", put(social::block).delete(social::unblock))
         .route("/v1/profile", put(profile::update))
@@ -80,5 +84,9 @@ pub fn router(db: PgPool) -> Router {
             post(files::upload).layer(DefaultBodyLimit::max(files::MAX_FILE)),
         )
         .route("/v1/files/{id}", get(files::download))
+        .route(
+            "/v1/transfers/{id}/parts/{part}",
+            get(transfers::download).put(transfers::upload).layer(DefaultBodyLimit::max(files::MAX_FILE)),
+        )
         .with_state(app)
 }

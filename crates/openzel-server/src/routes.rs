@@ -83,7 +83,7 @@ pub fn router(db: PgPool) -> Router {
             "/v1/files",
             post(files::upload).layer(DefaultBodyLimit::max(files::MAX_FILE)),
         )
-        .route("/v1/files/{id}", get(files::download))
+        .route("/v1/files/{id}", get(files::download).delete(files::remove))
         .route(
             "/v1/transfers/{id}/parts/{part}",
             get(transfers::download).put(transfers::upload).layer(DefaultBodyLimit::max(files::MAX_FILE)),

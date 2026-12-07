@@ -167,6 +167,9 @@ final class AppModel {
                 Task { @MainActor in self?.showTyping(chat, user) }
             }
             session.sendsReadReceipts = sendsReadReceipts
+            session.onSocial = { [weak self] in
+                Task { @MainActor in try? await self?.refresh() }
+            }
             session.onTransfer = { [weak self] in
                 Task { @MainActor in try? await self?.checkHistoryOffer() }
             }
@@ -381,11 +384,14 @@ final class AppModel {
     /// Kết nối lại khi rớt, và làm mới danh sách bạn bè.
     private func startPolling() {
         poller = Task { [weak self] in
+            // Thay đổi được server báo ngay; hỏi lại thưa chỉ để bù tín hiệu bị lỡ và trạng thái hoạt động.
+            var tick = 0
             while !Task.isCancelled {
                 guard let self, let session = self.session else { return }
                 do {
-                    if !session.isConnected { try await session.connect() }
-                    try await self.refresh()
+                    let reconnected = !session.isConnected
+                    if reconnected { try await session.connect() }
+                    if reconnected || tick % 6 == 0 { try await self.refresh() }
                     self.online = true
                 } catch let error as APIError where error.code == "unauthorized" {
                     self.signedOut()
@@ -395,6 +401,7 @@ final class AppModel {
                 } catch {
                     self.online = false
                 }
+                tick += 1
                 self.checkReminders()
                 try? await Task.sleep(for: .seconds(5))
             }
@@ -417,14 +424,14 @@ final class AppModel {
         friends = try await session.friends()
         blocked = try await session.blocked()
         devices = try await session.devices()
-        try await checkHistoryOffer()
+        if devices.count > 1 { try await checkHistoryOffer() }
         try await loadProfiles()
         try await loadActivity()
     }
 
     /// Đang hỏi người dùng rồi thì giữ nguyên, hộp thoại tự lo phần còn lại.
     func checkHistoryOffer() async throws {
-        guard let session, devices.count > 1 else { return }
+        guard let session else { return }
         let offer = try await session.historyOffer()
         if self.session === session, historyOffer == nil { historyOffer = offer }
     }

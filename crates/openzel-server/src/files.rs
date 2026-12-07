@@ -9,7 +9,7 @@ use axum::{
 };
 use openzel_protocol::FileUploaded;
 use serde::Deserialize;
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{devices::NO_DEVICE, groups, social, ApiError, App, Session, INTERNAL, TOO_MANY};
@@ -134,4 +134,36 @@ pub(crate) async fn download(
         INTERNAL
     })?;
     Ok(([(CONTENT_TYPE, "application/octet-stream")], data))
+}
+
+/// Xoá trên đĩa những file database đã bỏ. Chỉ đụng tới đúng các file được ghi lại.
+pub async fn purge(db: &PgPool, folder: &std::path::Path) -> Result<(), sqlx::Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM deleted_files LIMIT 1000").fetch_all(db).await?;
+    for id in ids {
+        match tokio::fs::remove_file(folder.join(id.to_string())).await {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => eprintln!("file {id}: {e}"),
+            _ => {
+                sqlx::query("DELETE FROM deleted_files WHERE id = $1").bind(id).execute(db).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Người tải lên bỏ file, ví dụ khi thu hồi tin. Hạn mức được trả lại.
+pub(crate) async fn remove(
+    State(app): State<App>,
+    session: Session,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let removed = sqlx::query("DELETE FROM files WHERE id = $1 AND uploader_id = $2")
+        .bind(id)
+        .bind(session.user_id)
+        .execute(&app.db)
+        .await?;
+    if removed.rows_affected() == 0 {
+        return Err(ApiError(StatusCode::NOT_FOUND, "not_found"));
+    }
+    purge(&app.db, &app.files).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

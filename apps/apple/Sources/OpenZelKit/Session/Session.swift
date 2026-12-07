@@ -21,6 +21,8 @@ public final class Session: @unchecked Sendable {
     public var onTyping: (@Sendable (_ chatId: String, _ userId: String) -> Void)?
     /// Gọi khi yêu cầu chuyển lịch sử của mình thay đổi.
     public var onTransfer: (@Sendable () -> Void)?
+    /// Gọi khi bạn bè, thiết bị, nhóm hay hoạt động Nhật ký thay đổi.
+    public var onSocial: (@Sendable () -> Void)?
     /// Có gửi "đã xem" cho người khác không.
     public var sendsReadReceipts = true
 
@@ -152,9 +154,13 @@ public final class Session: @unchecked Sendable {
             }
         case "typing":
             if let from = frame.from { onTyping?(frame.group ?? from, from) }
+        case "social":
+            onSocial?()
         case "transfer":
             onTransfer?()
         default:
+            // "changed": nhóm đổi tên, ảnh, thành viên.
+            if frame.type == "changed" { onSocial?() }
             // Tin đẩy chỉ là tín hiệu: tải theo `seq` để luôn đúng thứ tự.
             // Chạy riêng để vòng đọc không bị chặn khi đang chờ ack.
             Task { try? await self.sync() }

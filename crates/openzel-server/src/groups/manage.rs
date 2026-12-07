@@ -1,5 +1,7 @@
 //! Tạo nhóm, danh sách, thành viên, quyền và cài đặt.
 
+use std::collections::HashMap;
+
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -77,44 +79,56 @@ pub(crate) async fn list(State(app): State<App>, session: Session) -> Result<Jso
     .bind(session.user_id)
     .fetch_all(&app.db)
     .await?;
+    // Ba truy vấn cho mọi nhóm, thay vì ba truy vấn mỗi nhóm.
+    let ids: Vec<Uuid> = groups.iter().map(|g| g.0).collect();
+    let managed: Vec<Uuid> = groups.iter().filter(|g| g.6).map(|g| g.0).collect();
+    let all_requests: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
+        "SELECT r.conversation_id, u.id, u.display_name FROM join_requests r JOIN users u ON u.id = r.user_id
+         WHERE r.conversation_id = ANY($1) ORDER BY r.created_at, u.id",
+    )
+    .bind(&managed)
+    .fetch_all(&app.db)
+    .await?;
+    let all_members: Vec<(Uuid, Uuid, String, bool, bool)> = sqlx::query_as(
+        "SELECT m.conversation_id, u.id, u.display_name, m.admin, m.deputy
+         FROM group_members m JOIN users u ON u.id = m.user_id
+         WHERE m.conversation_id = ANY($1) ORDER BY m.joined_at, u.id",
+    )
+    .bind(&ids)
+    .fetch_all(&app.db)
+    .await?;
+    let all_keys: Vec<(Uuid, Vec<u8>)> = sqlx::query_as(
+        "SELECT m.conversation_id, d.signature_public_key FROM devices d
+         JOIN group_members m ON m.user_id = d.user_id
+         WHERE m.conversation_id = ANY($1) AND d.revoked_at IS NULL",
+    )
+    .bind(&ids)
+    .fetch_all(&app.db)
+    .await?;
+    let mut requests: HashMap<Uuid, Vec<JoinRequest>> = HashMap::new();
+    for (group, id, display_name) in all_requests {
+        requests.entry(group).or_default().push(JoinRequest { id, display_name });
+    }
+    let mut members: HashMap<Uuid, Vec<GroupMember>> = HashMap::new();
+    for (group, id, display_name, admin, deputy) in all_members {
+        members.entry(group).or_default().push(GroupMember { id, display_name, admin, deputy });
+    }
+    let mut keys: HashMap<Uuid, Vec<String>> = HashMap::new();
+    for (group, key) in all_keys {
+        keys.entry(group).or_default().push(BASE64_STANDARD.encode(key));
+    }
     let mut result = Vec::with_capacity(groups.len());
     for (id, name, last_seq, admins_only, approval, link_code, manages, avatar, cloud) in groups {
-        let requests: Vec<(Uuid, String)> = sqlx::query_as(
-            "SELECT u.id, u.display_name FROM join_requests r JOIN users u ON u.id = r.user_id
-             WHERE r.conversation_id = $1 AND $2 ORDER BY r.created_at, u.id",
-        )
-        .bind(id)
-        .bind(manages)
-        .fetch_all(&app.db)
-        .await?;
-        let members: Vec<(Uuid, String, bool, bool)> = sqlx::query_as(
-            "SELECT u.id, u.display_name, m.admin, m.deputy FROM group_members m JOIN users u ON u.id = m.user_id
-             WHERE m.conversation_id = $1 ORDER BY m.joined_at, u.id",
-        )
-        .bind(id)
-        .fetch_all(&app.db)
-        .await?;
-        let keys: Vec<Vec<u8>> = sqlx::query_scalar(
-            "SELECT d.signature_public_key FROM devices d
-             JOIN group_members m ON m.user_id = d.user_id
-             WHERE m.conversation_id = $1 AND d.revoked_at IS NULL",
-        )
-        .bind(id)
-        .fetch_all(&app.db)
-        .await?;
         result.push(Group {
             id,
             name,
             last_seq,
-            members: members
-                .into_iter()
-                .map(|(id, display_name, admin, deputy)| GroupMember { id, display_name, admin, deputy })
-                .collect(),
-            device_keys: keys.iter().map(|k| BASE64_STANDARD.encode(k)).collect(),
+            members: members.remove(&id).unwrap_or_default(),
+            device_keys: keys.remove(&id).unwrap_or_default(),
             admins_only,
             approval,
             link_code: link_code.filter(|_| manages),
-            requests: requests.into_iter().map(|(id, display_name)| JoinRequest { id, display_name }).collect(),
+            requests: requests.remove(&id).unwrap_or_default(),
             avatar,
             cloud,
         });

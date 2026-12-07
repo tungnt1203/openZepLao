@@ -103,7 +103,10 @@ enum Snapshot {
             try await me.sendFile(sample(color), name: "anh.png", to: group)
         }
         try await me.sendSticker("🥰", to: group)
-        try await me.send("Xem địa điểm ở https://example.com/da-lat nhé", to: group)
+        try await me.send(
+            "Xem địa điểm ở https://example.com/da-lat nhé", to: group,
+            preview: LinkPreview(
+                url: "https://example.com/da-lat", title: "Đà Lạt: 10 quán cà phê nên ghé", image: sample(.systemGreen)))
         model.selected = group
         try await save("nhom", output)
         try await me.setGroupAvatar(sample(.systemIndigo), groupId: group.id)

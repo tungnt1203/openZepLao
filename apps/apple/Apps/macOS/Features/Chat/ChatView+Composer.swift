@@ -8,6 +8,14 @@ extension ChatView {
     var composer: some View {
         VStack(spacing: 0) {
             Divider()
+            if let preview, preview.url == draftLink {
+                HStack {
+                    LinkCard(preview: preview)
+                    Spacer()
+                    IconButton(icon: "xmark", title: "Gửi không kèm xem trước") { skippedLink = preview.url }
+                }
+                .padding(.horizontal, 12).padding(.top, 8)
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 HStack(spacing: 0) {
                     IconButton(icon: "paperclip", title: "Gửi ảnh hoặc file") { pickingFile = true }
@@ -72,7 +80,23 @@ extension ChatView {
             .padding(.horizontal, 10).padding(.vertical, 8)
         }
         .background(Theme.panel)
+        // Chờ ngừng gõ rồi mới tải, để không truy cập link còn gõ dở.
+        .task(id: draftLink) {
+            guard let link = draftLink, preview?.url != link else { return }
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            let found = await LinkFetcher.preview(of: link)
+            if !Task.isCancelled { preview = found }
+        }
         .disabled(chat?.left == true || readOnly)
+    }
+
+    /// Link đầu tiên đang gõ, nếu cần xem trước.
+    var draftLink: String? {
+        guard model.sendsLinkPreviews, editingId == nil,
+              let link = Timeline.links(in: draft).first?.url.absoluteString, link != skippedLink
+        else { return nil }
+        return link
     }
 
     func startEditing(_ line: ChatLine) {
@@ -97,9 +121,12 @@ extension ChatView {
             model.perform { try await model.session?.edit(editing, text: text, peer: peer) }
             return
         }
+        let attached = preview?.url == draftLink ? preview : nil
         draft = ""
+        preview = nil
+        skippedLink = nil
         let quoted = replying
         replyingId = nil
-        model.perform { try await model.session?.send(text, to: peer, replyingTo: quoted) }
+        model.perform { try await model.session?.send(text, to: peer, replyingTo: quoted, preview: attached) }
     }
 }

@@ -25,6 +25,9 @@ struct ChatView: View {
     @State var pickingSticker = false
     @State var viewing: ChatLine?
     @State var creatingPoll = false
+    @State var preview: LinkPreview?
+    /// Link người dùng đã chọn không kèm xem trước.
+    @State var skippedLink: String?
     @State var recorder = VoiceRecorder()
     @FocusState var typingFocused: Bool
     @Environment(\.controlActiveState) var windowState

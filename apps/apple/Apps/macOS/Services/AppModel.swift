@@ -41,6 +41,9 @@ final class AppModel {
             session?.sendsReadReceipts = sendsReadReceipts
         }
     }
+    var sendsLinkPreviews = UserDefaults.standard.object(forKey: "linkPreviews") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(sendsLinkPreviews, forKey: "linkPreviews") }
+    }
     private var lastTypingSent = Date.distantPast
     private var poller: Task<Void, Never>?
     private let notifications = Notifications()
@@ -214,7 +217,7 @@ final class AppModel {
                 defer { uploading -= 1 }
                 try await session.sendFile(session.fileData(file), name: file.name, to: peer)
             } else {
-                try await session.send(line.text, to: peer)
+                try await session.send(line.text, to: peer, preview: line.preview)
             }
         }
     }

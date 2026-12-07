@@ -59,10 +59,13 @@ extension Session {
         return try await pending.wait(frame.client_msg_id) { try await socket.send(.string(text)) }
     }
 
-    public func send(_ text: String, to peer: User, replyingTo line: ChatLine? = nil) async throws {
+    public func send(
+        _ text: String, to peer: User, replyingTo line: ChatLine? = nil, preview: LinkPreview? = nil
+    ) async throws {
         let quote = line.map {
             Quote(id: $0.id, from: $0.kind == .mine ? me.id : $0.sender ?? peer.id, text: String($0.text.prefix(100)))
         }
+        if let preview, preview.fits(text) { return try await send(.linked(text, preview, quote), to: peer) }
         try await send(quote.map { .reply(text, $0) } ?? .text(text), to: peer)
     }
 
@@ -168,7 +171,7 @@ extension Session {
         let sender = isGroup(peerId) ? me.id : nil
         data.chats[peerId]?.lines.append(ChatLine(
             id: id, kind: .mine, text: content.display, date: Date(), file: content.file,
-            reply: content.quote, poll: content.poll, sticker: content.isSticker, sender: sender))
+            reply: content.quote, poll: content.poll, sticker: content.isSticker, preview: content.preview, sender: sender))
     }
 
     func flush() async throws {

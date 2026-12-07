@@ -60,6 +60,32 @@ extension Session {
         try? await queue.run { [self] in store.lock.release() }
     }
 
+    /// Xoá tài khoản trên server rồi xoá dữ liệu của nó trên máy này. Sai mật khẩu thì không đổi gì.
+    public func deleteAccount(password: String) async throws {
+        _ = try await api.request("POST", "/v1/account/delete", body: ["password": password])
+        listener?.cancel()
+        socket?.cancel()
+        await pending.failAll()
+        try? await queue.run { [self] in
+            for file in data.chats.values.flatMap(\.lines).compactMap(\.file) {
+                if let path = try? cachePath(file.id) { try? FileManager.default.removeItem(at: path) }
+            }
+            store.erase(userId: me.id)
+        }
+    }
+
+    // MARK: - Báo cáo
+
+    public func report(userId: String, reason: ReportReason) async throws {
+        _ = try await api.request("POST", "/v1/reports", body: ["user_id": userId, "reason": reason.rawValue])
+    }
+
+    public func report(postId: String, commentId: String? = nil, reason: ReportReason) async throws {
+        var body = ["post_id": postId, "reason": reason.rawValue]
+        body["comment_id"] = commentId
+        _ = try await api.request("POST", "/v1/reports", body: body)
+    }
+
     // MARK: - Bạn bè, chặn
 
     public func find(phone: String) async throws -> User {

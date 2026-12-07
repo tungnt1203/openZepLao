@@ -1,5 +1,6 @@
 //! Server openZel: tài khoản, bạn bè, hội thoại, nhóm, file. Server không đọc được nội dung tin.
 
+mod account;
 mod auth;
 mod chat;
 mod devices;
@@ -12,6 +13,7 @@ mod mls;
 mod phone;
 mod posts;
 mod profile;
+mod reports;
 mod routes;
 mod social;
 mod state;

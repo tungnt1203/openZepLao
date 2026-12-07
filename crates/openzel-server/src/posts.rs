@@ -45,7 +45,7 @@ macro_rules! unblocked_comment {
 }
 
 /// Trả về tác giả nếu người gọi được xem bài.
-async fn author_of(db: &PgPool, me: Uuid, post: Uuid) -> Result<Uuid, ApiError> {
+pub(crate) async fn author_of(db: &PgPool, me: Uuid, post: Uuid) -> Result<Uuid, ApiError> {
     sqlx::query_scalar(concat!("SELECT p.author_id FROM posts p WHERE p.id = $2 AND ", visible!()))
         .bind(me)
         .bind(post)

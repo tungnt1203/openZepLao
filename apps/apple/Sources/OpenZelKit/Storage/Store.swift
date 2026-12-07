@@ -229,6 +229,16 @@ final class Store {
 
     deinit { sqlite3_close(db) }
 
+    /// Xoá dữ liệu của tài khoản này trên máy. Sau đó không dùng `Store` này nữa.
+    func erase(userId: String) {
+        sqlite3_close(db)
+        db = nil
+        for name in ["db", "bin", "key"] {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(userId).\(name)"))
+        }
+        lock.release()
+    }
+
     func load() throws -> Snapshot? {
         var snapshot = Snapshot()
         var lines: [LineRow] = []

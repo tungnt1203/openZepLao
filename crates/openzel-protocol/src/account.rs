@@ -39,3 +39,9 @@ pub struct PasswordChange {
 pub struct ErrorResponse {
     pub code: String,
 }
+
+/// Xoá tài khoản; nhập lại mật khẩu để xác nhận.
+#[derive(Serialize, Deserialize)]
+pub struct AccountRemoval {
+    pub password: String,
+}

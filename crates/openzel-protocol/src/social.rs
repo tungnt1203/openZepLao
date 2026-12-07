@@ -23,3 +23,15 @@ pub enum FriendStatus {
 pub struct FriendResponse {
     pub status: FriendStatus,
 }
+
+/// Chỉ một trong: `user_id`, hoặc `post_id` (kèm `comment_id` nếu báo cáo bình luận).
+#[derive(Serialize, Deserialize)]
+pub struct NewReport {
+    pub user_id: Option<uuid::Uuid>,
+    pub post_id: Option<uuid::Uuid>,
+    pub comment_id: Option<uuid::Uuid>,
+    /// `spam`, `harassment`, `inappropriate` hoặc `other`.
+    pub reason: String,
+    #[serde(default)]
+    pub note: String,
+}

@@ -83,6 +83,54 @@ struct PasswordForm: View {
     }
 }
 
+struct DeleteAccountForm: View {
+    let model: AppModel
+    @State private var password = ""
+
+    var body: some View {
+        DisclosureGroup("Xoá tài khoản") {
+            Text("Xoá hẳn tài khoản, tin đã gửi, file và bài đăng trên máy chủ. Tin người khác đã nhận vẫn còn trên máy họ. Không hoàn tác được.")
+                .font(.caption).foregroundStyle(.secondary)
+            SecureField("Mật khẩu hiện tại", text: $password)
+            Button("Xoá tài khoản", role: .destructive) {
+                guard confirmed("Xoá tài khoản?", "Không thể khôi phục.", action: "Xoá") else { return }
+                model.deleteAccount(password: password)
+            }
+            .disabled(password.isEmpty)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+    }
+}
+
+/// Menu chọn lý do báo cáo.
+struct ReportMenu: View {
+    let model: AppModel
+    let title: String
+    let send: (Session, ReportReason) async throws -> Void
+    @State private var sent = false
+
+    private static let names: [ReportReason: String] = [
+        .spam: "Spam", .harassment: "Quấy rối", .inappropriate: "Nội dung không phù hợp", .other: "Lý do khác",
+    ]
+
+    var body: some View {
+        Menu(sent ? "Đã báo cáo" : title) {
+            ForEach(ReportReason.allCases, id: \.self) { reason in
+                Button(Self.names[reason] ?? reason.rawValue) {
+                    model.perform {
+                        guard let session = model.session else { return }
+                        try await send(session, reason)
+                        sent = true
+                    }
+                }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .disabled(sent)
+    }
+}
+
 struct AddByCode: View {
     let model: AppModel
     @State private var code = ""
@@ -237,6 +285,10 @@ struct ProfileSheet: View {
                     }
                 }
                 Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if user.id != model.session?.me.id {
+                ReportMenu(model: model, title: "Báo cáo người này") { try await $0.report(userId: user.id, reason: $1) }
+                    .font(.caption)
             }
         }
         .padding(24)

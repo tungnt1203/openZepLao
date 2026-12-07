@@ -14,7 +14,7 @@ use openzel_protocol::{
 use uuid::Uuid;
 
 use super::{
-    friends, insert_member, lock, not_cloud, notify, rank, valid_name, MAX_MEMBERS, NOT_ALLOWED, NOT_FOUND,
+    drop_member, friends, insert_member, lock, not_cloud, notify, rank, valid_name, MAX_MEMBERS, NOT_ALLOWED, NOT_FOUND,
 };
 use crate::{devices::NO_DEVICE, invalid, ApiError, App, Session, TOO_MANY};
 
@@ -190,37 +190,9 @@ pub(crate) async fn remove(
             return Err(NOT_ALLOWED);
         }
     }
-    let removed = sqlx::query("DELETE FROM group_members WHERE conversation_id = $1 AND user_id = $2")
-        .bind(id)
-        .bind(user)
-        .execute(&mut *tx)
-        .await?;
-    if removed.rows_affected() == 0 {
+    if !drop_member(&mut tx, id, user).await? {
         return Err(NOT_FOUND);
     }
-    // Không còn trưởng nhóm thì phó nhóm, rồi người vào sớm nhất, lên thay.
-    sqlx::query(
-        "UPDATE group_members SET admin = true, deputy = false
-         WHERE conversation_id = $1
-           AND user_id = (SELECT user_id FROM group_members WHERE conversation_id = $1
-                          ORDER BY deputy DESC, joined_at, user_id LIMIT 1)
-           AND NOT EXISTS (SELECT 1 FROM group_members WHERE conversation_id = $1 AND admin)",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
-    sqlx::query("UPDATE conversations SET stale = (group_info <> ''::bytea) WHERE id = $1")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-    // Không còn ai thì xoá luôn.
-    sqlx::query(
-        "DELETE FROM conversations WHERE id = $1
-         AND NOT EXISTS (SELECT 1 FROM group_members WHERE conversation_id = $1)",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
     tx.commit().await?;
     notify(&app, id, &[user]).await?;
     Ok(StatusCode::NO_CONTENT)

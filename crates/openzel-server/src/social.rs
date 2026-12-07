@@ -28,7 +28,7 @@ pub(crate) async fn lock_pair(
         .bind(format!("{low}:{high}"))
         .execute(&mut *tx)
         .await?;
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL)")
         .bind(other)
         .fetch_one(&mut *tx)
         .await?;

@@ -39,3 +39,7 @@ public struct Activity: Codable, Hashable, Sendable {
     public let created_at: String
     public var unread: Bool
 }
+
+public enum ReportReason: String, CaseIterable, Sendable {
+    case spam, harassment, inappropriate, other
+}

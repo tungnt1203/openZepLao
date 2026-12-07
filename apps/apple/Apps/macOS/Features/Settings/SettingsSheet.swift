@@ -124,6 +124,8 @@ struct SettingsSheet: View {
             .foregroundStyle(.secondary)
         Divider()
         PasswordForm(model: model)
+        Divider()
+        DeleteAccountForm(model: model)
     }
 
     private func option(_ title: String, _ detail: String, _ value: Binding<Bool>) -> some View {

@@ -9,11 +9,13 @@ use uuid::Uuid;
 use crate::{invalid, ApiError, App, Session};
 
 mod avatar;
+mod cloud;
 mod links;
 mod manage;
 mod messages;
 
 pub(crate) use avatar::{avatar, remove_avatar, set_avatar};
+pub(crate) use cloud::cloud;
 pub(crate) use links::{approve, join, reject};
 pub(crate) use manage::{add, create, list, remove, rename, set_role, settings};
 pub(crate) use messages::store;
@@ -74,6 +76,18 @@ async fn rank(db: &mut PgConnection, id: Uuid, user: Uuid) -> Result<Option<(boo
         .bind(user)
         .fetch_optional(db)
         .await
+}
+
+/// "Cloud của tôi" không đổi tên, ảnh, thành viên hay cài đặt được.
+async fn not_cloud(db: &mut PgConnection, id: Uuid) -> Result<(), ApiError> {
+    let cloud: bool = sqlx::query_scalar("SELECT cloud_owner IS NOT NULL FROM conversations WHERE id = $1")
+        .bind(id)
+        .fetch_one(db)
+        .await?;
+    if cloud {
+        return Err(NOT_ALLOWED);
+    }
+    Ok(())
 }
 
 /// Thêm một người, kiểm tra giới hạn số thành viên. Gọi khi đã khoá dòng nhóm.

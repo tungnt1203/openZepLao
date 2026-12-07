@@ -48,6 +48,8 @@ pub struct Group {
     pub requests: Vec<JoinRequest>,
     /// Đổi mỗi khi ảnh nhóm đổi; `None` là chưa đặt ảnh.
     pub avatar: Option<Uuid>,
+    /// "Cloud của tôi": chỉ có mình.
+    pub cloud: bool,
 }
 
 #[derive(Serialize, Deserialize)]

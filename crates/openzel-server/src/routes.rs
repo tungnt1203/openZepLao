@@ -26,6 +26,7 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/groups/{id}/settings", put(groups::settings))
         .route("/v1/groups/{id}/requests/{user_id}", post(groups::approve).delete(groups::reject))
         .route("/v1/join", post(groups::join))
+        .route("/v1/cloud", post(groups::cloud))
         .route("/v1/blocks", get(social::list_blocks))
         .route("/v1/blocks/{user_id}", put(social::block).delete(social::unblock))
         .route("/v1/profile", put(profile::update))

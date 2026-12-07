@@ -13,7 +13,7 @@ extension ChatView {
             }
             Spacer()
             if chat?.isGroup != true { friendButtons.buttonStyle(.bordered) }
-            if chat?.isGroup == true, chat?.left != true {
+            if chat?.isGroup == true, chat?.cloud != true, chat?.left != true {
                 IconButton(icon: "person.2", title: "Thành viên") { showingGroup = true }
             }
             IconButton(icon: "magnifyingglass", title: "Tìm trong hội thoại", active: searching) {
@@ -27,6 +27,7 @@ extension ChatView {
     }
 
     var subtitle: String {
+        if chat?.cloud == true { return "Ghi chú và file của riêng bạn, mã hoá đầu cuối" }
         if chat?.isGroup == true { return "\(chat?.members?.count ?? 0) thành viên" }
         return model.profiles[peer.id].flatMap(presence) ?? "Tin nhắn mã hoá đầu cuối"
     }

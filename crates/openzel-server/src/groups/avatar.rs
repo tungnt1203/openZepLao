@@ -8,7 +8,7 @@ use axum::{
 };
 use uuid::Uuid;
 
-use super::{lock, notify, rank, NOT_ALLOWED, NOT_FOUND};
+use super::{lock, not_cloud, notify, rank, NOT_ALLOWED, NOT_FOUND};
 use crate::{invalid, ApiError, App, Session, TOO_MANY};
 
 pub(crate) async fn set_avatar(
@@ -35,6 +35,7 @@ async fn save(app: &App, id: Uuid, me: Uuid, body: Option<Bytes>) -> Result<Stat
         return Err(invalid("invalid_avatar"));
     }
     let (mut tx, rank) = lock(app, id, me).await?;
+    not_cloud(&mut tx, id).await?;
     if !rank.manages() {
         return Err(NOT_ALLOWED);
     }

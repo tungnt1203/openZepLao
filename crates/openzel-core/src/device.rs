@@ -178,13 +178,21 @@ impl Device {
             inner.credential(),
         )
         .map_err(mls)?;
-        let (_commit, welcome, _) = group
-            .add_members(&inner.provider, &inner.signer, &invited)
-            .map_err(mls)?;
-        group.merge_pending_commit(&inner.provider).map_err(mls)?;
+        // Không mời ai ("Cloud của tôi" khi chỉ có một máy): không có welcome, gửi group info
+        // thế chỗ. Máy đăng nhập sau không vào bằng nó được nên tự vào bằng external commit.
+        let welcome = if invited.is_empty() {
+            None
+        } else {
+            let (_commit, welcome, _) = group
+                .add_members(&inner.provider, &inner.signer, &invited)
+                .map_err(mls)?;
+            group.merge_pending_commit(&inner.provider).map_err(mls)?;
+            Some(welcome.tls_serialize_detached().map_err(mls)?)
+        };
+        let group_info = inner.group_info(&group)?;
         Ok(Handshake {
-            message: welcome.tls_serialize_detached().map_err(mls)?,
-            group_info: inner.group_info(&group)?,
+            message: welcome.unwrap_or_else(|| group_info.clone()),
+            group_info,
         })
     }
 

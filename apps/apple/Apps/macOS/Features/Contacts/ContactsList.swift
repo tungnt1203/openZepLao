@@ -7,6 +7,15 @@ struct ContactsList: View {
     let query: String
     let addFriend: () -> Void
 
+    private func openCloud() {
+        model.perform {
+            guard let cloud = try await model.session?.openCloud() else { return }
+            try await model.refresh()
+            model.selected = cloud
+            model.tab = .messages
+        }
+    }
+
     private func matching(_ users: [User]) -> [User] {
         query.isEmpty ? users : users.filter { Chat.contains($0.display_name, query) }
     }
@@ -14,13 +23,16 @@ struct ContactsList: View {
     var body: some View {
         let incoming = matching(model.friends.incoming)
         let friends = matching(model.friends.friends)
-        let groups = matching(model.chats.filter { $0.isGroup && $0.left != true }.map(\.peer))
+        let groups = matching(model.chats.filter { $0.isGroup && $0.left != true && $0.cloud != true }.map(\.peer))
         let outgoing = matching(model.friends.outgoing)
 
         if query.isEmpty {
             SidebarRow(selected: false, action: addFriend) {
                 Label("Thêm bạn bằng số điện thoại hoặc mã", systemImage: "person.badge.plus")
                     .foregroundStyle(Theme.accent)
+            }
+            SidebarRow(selected: false, action: openCloud) {
+                Label("Cloud của tôi", systemImage: "icloud").foregroundStyle(Theme.accent)
             }
         }
         if !incoming.isEmpty {

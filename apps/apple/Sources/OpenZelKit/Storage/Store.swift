@@ -64,6 +64,8 @@ public struct Chat: Codable, Identifiable, Hashable {
     public var requests: [JoinRequest]?
     /// Phiên bản ảnh nhóm.
     public var avatar: String?
+    /// "Cloud của tôi".
+    public var cloud: Bool?
     public func member(_ userId: String) -> GroupMember? { members?.first { $0.id == userId } }
     /// Nhóm chỉ cho trưởng, phó gửi tin và mình không phải.
     public func isReadOnly(for userId: String) -> Bool { adminsOnly == true && member(userId)?.manages != true }

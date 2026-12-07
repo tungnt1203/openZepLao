@@ -124,7 +124,8 @@ extension Session {
             for member in members where member.id != me.id {
                 packages += (try? await claimKeyPackages(member.id)) ?? []
             }
-            if packages.isEmpty { throw APIError("not_ready") }
+            // Chỉ có mình trong nhóm ("Cloud của tôi") thì không cần mời ai.
+            if packages.isEmpty && members.count > 1 { throw APIError("not_ready") }
         } else {
             packages += try await claimKeyPackages(peerId)
         }

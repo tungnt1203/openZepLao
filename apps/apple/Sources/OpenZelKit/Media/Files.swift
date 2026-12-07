@@ -44,6 +44,7 @@ enum Files {
     }
 
     static func avatar(_ data: Data) throws -> Data { try picture(data, width: 256, height: 256) }
+    static func linkThumbnail(_ data: Data) throws -> Data { try picture(data, width: 200, height: 105) }
     static func cover(_ data: Data) throws -> Data { try picture(data, width: 960, height: 360) }
 
     private static let maxPhoto = 512 * 1024

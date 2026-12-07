@@ -21,6 +21,7 @@ public struct ChatLine: Codable, Identifiable, Hashable {
     public var poll: Poll?
     public var edited: Bool?
     public var sticker: Bool?
+    public var preview: LinkPreview?
     /// Giờ cần nhắc lại tin này, chỉ trên máy này.
     public var remindAt: Date?
     /// Id người gửi; chỉ ghi trong nhóm.

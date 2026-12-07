@@ -61,6 +61,9 @@ struct SettingsSheet: View {
 
     @ViewBuilder private var privacy: some View {
         option("Báo đã xem", "Người gửi biết khi bạn đã đọc tin của họ.", $model.sendsReadReceipts)
+        option(
+            "Xem trước link", "Máy bạn mở trang trong link khi bạn soạn tin. Người nhận không phải mở.",
+            $model.sendsLinkPreviews)
         if let me = model.session?.me, let shown = model.profiles[me.id]?.show_online {
             option(
                 "Hiện trạng thái hoạt động", "Bạn bè thấy khi bạn đang dùng openZel.",

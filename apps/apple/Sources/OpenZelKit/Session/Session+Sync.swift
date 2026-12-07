@@ -138,7 +138,7 @@ extension Session {
                 data.chats[peerId]?.lines.append(ChatLine(
                     id: message.client_msg_id, kind: own ? .mine : .theirs,
                     text: content.display, seq: message.seq, date: message.date, file: content.file,
-                    reply: content.quote, poll: content.poll, sticker: content.isSticker, sender: sender))
+                    reply: content.quote, poll: content.poll, sticker: content.isSticker, preview: content.preview, sender: sender))
                 if !own {
                     let unread = data.chats[peerId]?.unread ?? 0
                     data.chats[peerId]?.unread = unread + 1
@@ -178,6 +178,7 @@ extension Session {
             lines[index].reactions = nil
             lines[index].poll = nil
             lines[index].sticker = nil
+            lines[index].preview = nil
             lines[index].recalled = true
             lines[index].edited = nil
             lines[index].remindAt = nil
@@ -199,6 +200,8 @@ extension Session {
             else { return }
             lines[index].text = text
             lines[index].edited = true
+            // Sửa mất link thì bỏ bản xem trước.
+            if lines[index].preview?.fits(text) == false { lines[index].preview = nil }
             for other in lines.indices where lines[other].reply?.id == target {
                 lines[other].reply?.text = String(text.prefix(100))
             }

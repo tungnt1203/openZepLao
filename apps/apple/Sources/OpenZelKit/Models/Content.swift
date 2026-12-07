@@ -22,6 +22,32 @@ public struct Poll: Codable, Hashable, Sendable {
     public func count(_ option: Int) -> Int { votes.values.filter { $0.contains(option) }.count }
 }
 
+/// Bản xem trước link do máy người gửi tải, đi kèm trong tin đã mã hoá.
+public struct LinkPreview: Codable, Hashable, Sendable {
+    public let url: String
+    public let title: String
+    /// Ảnh JPEG nhỏ.
+    public var image: Data?
+
+    static let maxTitle = 200
+    static let maxImage = 12 * 1024
+
+    /// Thu nhỏ ảnh; không có tiêu đề thì không có bản xem trước.
+    public init?(url: String, title: String, image: Data?) {
+        let title = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxTitle))
+        guard !title.isEmpty else { return nil }
+        self.url = url
+        self.title = title
+        self.image = image.flatMap { try? Files.linkThumbnail($0) }.flatMap { $0.count <= Self.maxImage ? $0 : nil }
+    }
+
+    /// Người gửi khai gì cũng được: chỉ nhận khi link đúng là link có trong tin và dữ liệu không quá cỡ.
+    func fits(_ text: String) -> Bool {
+        Timeline.links(in: text).contains { $0.url.absoluteString == url }
+            && (1...Self.maxTitle).contains(title.count) && (image?.count ?? 0) <= Self.maxImage
+    }
+}
+
 /// Nội dung nằm trong phần mã hoá. Server không thấy. Xem docs/03.
 enum Content: Equatable {
     case text(String)
@@ -29,6 +55,8 @@ enum Content: Equatable {
     case read(Int)
     case file(FileRef)
     case reply(String, Quote)
+    /// Tin chữ kèm bản xem trước link. Trên dây vẫn là loại "text" nên app cũ đọc được chữ.
+    case linked(String, LinkPreview, Quote?)
     /// Thả cảm xúc vào tin `target`; `emoji` rỗng là bỏ.
     case react(target: String, emoji: String)
     /// Người gửi thu hồi tin `target` của chính mình.
@@ -59,6 +87,7 @@ enum Content: Equatable {
         var options: [String]?
         var choices: [Int]?
         var sticker: String?
+        var preview: LinkPreview?
     }
 
     private struct Header: Decodable {
@@ -73,6 +102,11 @@ enum Content: Equatable {
         case .read(let seq): wire = Wire(v: 1, type: "read", seq: seq)
         case .file(let file): wire = Wire(v: 1, type: "file", file: file)
         case .reply(let text, let quote): wire = Wire(v: 1, type: "text", text: text, reply: quote)
+        case .linked(let text, let preview, let quote):
+            var linked = Wire(v: 1, type: "text", text: text, reply: quote, preview: preview)
+            // Tin quá dài thì bỏ ảnh để không vượt giới hạn của server.
+            if try JSONEncoder().encode(linked).count > 28 * 1024 { linked.preview?.image = nil }
+            wire = linked
         case .react(let target, let emoji): wire = Wire(v: 1, type: "react", target: target, emoji: emoji)
         case .recall(let target): wire = Wire(v: 1, type: "recall", target: target)
         case .pin(let target, let on): wire = Wire(v: 1, type: "pin", target: target, on: on)
@@ -96,6 +130,8 @@ enum Content: Equatable {
         }
         let wire = header.v == 1 ? try? decoder.decode(Wire.self, from: data) : nil
         switch (header.type, wire?.text, wire?.seq) {
+        case ("text", let text?, _) where wire?.preview?.fits(text) == true:
+            self = .linked(text, wire!.preview!, wire?.reply)
         case ("text", let text?, _): self = wire?.reply.map { .reply(text, $0) } ?? .text(text)
         case ("react", _, _) where wire?.target != nil && wire?.emoji != nil:
             self = .react(target: wire!.target!, emoji: wire!.emoji!)
@@ -127,7 +163,15 @@ enum Content: Equatable {
     }
 
     var quote: Quote? {
-        if case .reply(_, let quote) = self { quote } else { nil }
+        switch self {
+        case .reply(_, let quote): quote
+        case .linked(_, _, let quote): quote
+        default: nil
+        }
+    }
+
+    var preview: LinkPreview? {
+        if case .linked(_, let preview, _) = self { preview } else { nil }
     }
 
     /// Sửa một tin đã có, không tạo dòng mới.
@@ -141,7 +185,7 @@ enum Content: Equatable {
     /// Chữ hiện trong khung chat.
     var display: String {
         switch self {
-        case .text(let text), .reply(let text, _): text
+        case .text(let text), .reply(let text, _), .linked(let text, _, _): text
         case .read, .react, .recall, .pin, .vote, .edit: ""
         case .poll(let question, _): "Bình chọn: \(question)"
         case .file(let file): file.name

@@ -79,7 +79,7 @@ extension ChatView {
             if line.sticker == true {
                 try await model.session?.sendSticker(line.text, to: peer)
             } else {
-                try await model.session?.send(line.text, to: peer, replyingTo: quoted)
+                try await model.session?.send(line.text, to: peer, replyingTo: quoted, preview: line.preview)
             }
         }
     }
@@ -123,6 +123,10 @@ extension ChatView {
                     .italic(line.recalled == true)
                     .foregroundStyle(line.recalled == true ? .secondary : .primary)
                     .textSelection(.enabled)
+                if let preview = line.preview {
+                    Link(destination: URL(string: preview.url) ?? URL(fileURLWithPath: "/")) { LinkCard(preview: preview) }
+                        .buttonStyle(.plain)
+                }
                 if last || line.edited == true || line.remindAt != nil, let date = line.date {
                     HStack(spacing: 4) {
                         Text(Timeline.time(date))

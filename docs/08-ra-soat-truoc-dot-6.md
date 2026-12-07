@@ -21,8 +21,8 @@ Chưa được kiểm chứng: gửi file vào "Cloud của tôi"; tải xem tr�
 | L1 | cao | **Đã sửa.** `group_info` giữ một kết nối database rồi xin thêm kết nối nữa. Pool mặc định 10, nhiều yêu cầu cùng lúc có thể kẹt tới khi hết giờ chờ | `chat/conversations.rs`, hàm `group_info` |
 | L2 | cao | **Đã sửa một phần:** xoá file khi thu hồi hoặc hội thoại bị xoá; chưa xoá theo thời hạn và file tải lên mà không gửi. File tải lên không bao giờ bị xoá, kể cả khi không tin nào dùng hay hội thoại đã bị xoá. Hạn mức 1 GB mỗi người chỉ tăng, không giảm. `05` có ghi việc dọn nhưng chưa làm | `files.rs` |
 | L3 | vừa | **Đã sửa.** Hàng chờ gửi dùng chung mọi hội thoại. Một hội thoại chưa vào lại được nhóm (`not_joined`) giữ tin của các hội thoại khác | `Session+Send.swift`, `flush` và `reencrypt` |
-| L4 | vừa | Sau reverse proxy (cần cho TLS), mọi người chung một IP: cả server chỉ được 10 lượt đăng ký mỗi giờ, và 5 lần sai mật khẩu của một người chặn tất cả | `auth.rs`, `client_ip` |
-| L5 | vừa | Giới hạn đăng nhập sai chỉ theo IP, không theo tài khoản: đổi IP là dò tiếp được | `auth.rs`, `login` |
+| L4 | vừa | **Đã sửa.** Sau reverse proxy (cần cho TLS), mọi người chung một IP: cả server chỉ được 10 lượt đăng ký mỗi giờ, và 5 lần sai mật khẩu của một người chặn tất cả | `auth.rs`, `client_ip` |
+| L5 | vừa | **Đã sửa.** Giới hạn đăng nhập sai chỉ theo IP, không theo tài khoản: đổi IP là dò tiếp được | `auth.rs`, `login` |
 | L6 | thấp | **Đã sửa.** Sau khi chuyển lịch sử, dòng "Có tin không đọc được trên thiết bị này" vẫn còn | `Models/History.swift` |
 | L7 | thấp | Phiên hết hạn và KeyPackage đã dùng nằm lại trong database | server |
 

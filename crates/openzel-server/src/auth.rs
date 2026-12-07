@@ -163,6 +163,14 @@ pub(crate) async fn logout(State(app): State<App>, session: Session) -> Result<S
     Ok(StatusCode::NO_CONTENT)
 }
 
+pub(crate) async fn password_matches(db: &sqlx::PgPool, user: Uuid, password: String) -> Result<bool, ApiError> {
+    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+        .bind(user)
+        .fetch_one(db)
+        .await?;
+    Ok(valid_password(&password) && verify_password(password, hash).await?)
+}
+
 /// Đổi mật khẩu và đăng xuất mọi phiên khác.
 pub(crate) async fn change_password(
     State(app): State<App>,
@@ -177,12 +185,8 @@ pub(crate) async fn change_password(
     if !valid_password(&req.new_password) {
         return Err(invalid("invalid_password"));
     }
-    let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
-        .bind(session.user_id)
-        .fetch_one(&app.db)
-        .await?;
     // 403 chứ không 401: phiên vẫn hợp lệ.
-    if !valid_password(&req.old_password) || !verify_password(req.old_password, hash).await? {
+    if !password_matches(&app.db, session.user_id, req.old_password).await? {
         return Err(ApiError(StatusCode::FORBIDDEN, "wrong_password"));
     }
     app.login_failures.refund(&key);

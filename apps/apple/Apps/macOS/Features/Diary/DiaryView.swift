@@ -222,6 +222,10 @@ struct PostCard: View {
                     }
                 }
                 Spacer()
+                if !mine {
+                    ReportMenu(model: model, title: "Báo cáo") { try await $0.report(postId: post.id, reason: $1) }
+                        .font(.caption)
+                }
                 if mine {
                     IconButton(icon: "pencil", title: "Sửa bài") { editing = true }
                     IconButton(icon: "trash", title: "Xoá bài") {
@@ -256,6 +260,12 @@ struct PostCard: View {
                         Spacer()
                         Button("Trả lời") { replyingTo = comment }
                             .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+                        if comment.author_id != model.session?.me.id {
+                            ReportMenu(model: model, title: "Báo cáo") {
+                                try await $0.report(postId: post.id, commentId: comment.id, reason: $1)
+                            }
+                            .font(.caption)
+                        }
                         if mine || comment.author_id == model.session?.me.id {
                             Button { remove(comment) } label: { Image(systemName: "xmark") }
                                 .buttonStyle(.plain).foregroundStyle(.secondary).help("Xoá bình luận")

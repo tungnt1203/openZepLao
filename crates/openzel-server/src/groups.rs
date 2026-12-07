@@ -124,7 +124,7 @@ async fn member_ids(app: &App, id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
 }
 
 /// Báo các máy đang mở để đồng bộ lại.
-async fn notify(app: &App, id: Uuid, also: &[Uuid]) -> Result<(), sqlx::Error> {
+pub(crate) async fn notify(app: &App, id: Uuid, also: &[Uuid]) -> Result<(), sqlx::Error> {
     for user in member_ids(app, id).await?.iter().chain(also) {
         app.hub.push(*user, r#"{"type":"changed"}"#, &[]);
     }
@@ -152,4 +152,40 @@ pub(crate) async fn typing(app: &App, session: &Session, id: Uuid) {
             app.hub.push(user, &frame, &[]);
         }
     }
+}
+
+/// Bỏ một người khỏi nhóm đã khoá dòng; `false` nếu họ không ở trong nhóm.
+pub(crate) async fn drop_member(db: &mut PgConnection, id: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
+    let removed = sqlx::query("DELETE FROM group_members WHERE conversation_id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user)
+        .execute(&mut *db)
+        .await?;
+    if removed.rows_affected() == 0 {
+        return Ok(false);
+    }
+    // Không còn trưởng nhóm thì phó nhóm, rồi người vào sớm nhất, lên thay.
+    sqlx::query(
+        "UPDATE group_members SET admin = true, deputy = false
+         WHERE conversation_id = $1
+           AND user_id = (SELECT user_id FROM group_members WHERE conversation_id = $1
+                          ORDER BY deputy DESC, joined_at, user_id LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM group_members WHERE conversation_id = $1 AND admin)",
+    )
+    .bind(id)
+    .execute(&mut *db)
+    .await?;
+    sqlx::query("UPDATE conversations SET stale = (group_info <> ''::bytea) WHERE id = $1")
+        .bind(id)
+        .execute(&mut *db)
+        .await?;
+    // Không còn ai thì xoá luôn.
+    sqlx::query(
+        "DELETE FROM conversations WHERE id = $1
+         AND NOT EXISTS (SELECT 1 FROM group_members WHERE conversation_id = $1)",
+    )
+    .bind(id)
+    .execute(&mut *db)
+    .await?;
+    Ok(true)
 }

@@ -482,6 +482,14 @@ final class AppModel {
         updateBadge()
     }
 
+    func deleteAccount(password: String) {
+        perform {
+            guard let session = self.session else { return }
+            try await session.deleteAccount(password: password)
+            self.signedOut()
+        }
+    }
+
     func logout() {
         let old = session
         signedOut()

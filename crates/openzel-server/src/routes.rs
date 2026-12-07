@@ -7,7 +7,7 @@ use axum::{
 };
 use sqlx::PgPool;
 
-use crate::{auth, chat, devices, files, groups, posts, profile, social, transfers, App};
+use crate::{account, auth, chat, devices, files, groups, posts, profile, reports, social, transfers, App};
 
 pub fn router(db: PgPool) -> Router {
     let app = App::new(db);
@@ -15,6 +15,8 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/register", post(auth::register))
         .route("/v1/login", post(auth::login))
         .route("/v1/logout", post(auth::logout))
+        .route("/v1/account/delete", post(account::remove))
+        .route("/v1/reports", post(reports::create))
         .route("/v1/users", get(social::find_user))
         .route("/v1/friends", get(social::list_friends))
         .route("/v1/friends/{user_id}", post(social::add_friend).delete(social::remove_friend))

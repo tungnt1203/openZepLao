@@ -1,5 +1,8 @@
 import Foundation
 
+/// Dòng báo thiết bị này không giải mã được một số tin.
+let unreadableNotice = "Có tin không đọc được trên thiết bị này"
+
 /// Lịch sử chuyển từ máy cũ sang máy mới (docs/07). Không chứa khoá hay trạng thái MLS.
 struct History: Codable, Equatable {
     struct Entry: Codable, Equatable {
@@ -42,6 +45,10 @@ struct History: Codable, Equatable {
                 }
                 let after = chat.lines.lastIndex { ($0.seq ?? .max) <= seq }
                 chat.lines.insert(line, at: after.map { $0 + 1 } ?? 0)
+            }
+            // Máy cũ có gì tới mốc này thì đã gộp, nên thôi báo không đọc được.
+            if let newest = entry.lines.compactMap(\.seq).max() {
+                chat.lines.removeAll { $0.kind == .notice && $0.text == unreadableNotice && ($0.seq ?? .max) <= newest }
             }
             chat.pins = chat.pins ?? entry.pins
             chat.pinned = chat.pinned ?? entry.pinned

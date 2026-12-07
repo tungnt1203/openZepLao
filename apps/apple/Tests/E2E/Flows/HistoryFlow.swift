@@ -20,6 +20,12 @@ func historyFlow() throws {
     check(entry.lines[0].remindAt == nil, "goi khong co nhac hen")
     check(try JSONDecoder().decode(History.self, from: JSONEncoder().encode(bundle)) == bundle, "ma hoa goi roi doc lai")
 
+    var unread = Chat(peer: old.peer)
+    unread.lines = [ChatLine(id: "n", kind: .notice, text: unreadableNotice, seq: 1),
+                    ChatLine(id: "m", kind: .notice, text: unreadableNotice, seq: 9)]
+    var after = ["p": unread]
+    bundle.merge(into: &after)
+    check(after["p"]!.lines.map(\.id) == ["1", "2", "3", "m"], "bo dong khong doc duoc da co lich su")
     var fresh = Chat(peer: old.peer)
     fresh.lines = [line("vao may moi", 3, .notice), line("3", 3), line("4", 4), line("dang gui", nil, .mine)]
     fresh.unread = 1

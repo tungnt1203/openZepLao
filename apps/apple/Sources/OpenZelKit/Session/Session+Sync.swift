@@ -35,7 +35,8 @@ extension Session {
 
     func pull(_ conversation: RemoteConversation) async throws {
         let peerId = conversation.peer.id
-        while true {
+        // Không có tin mới thì không hỏi: mỗi tin đẩy tới đều kéo theo một lượt đồng bộ mọi hội thoại.
+        while conversation.last_seq > data.chats[peerId]!.lastSeq {
             let after = data.chats[peerId]!.lastSeq
             let page: [RemoteMessage] = try await api.get(
                 "/v1/conversations/\(conversation.id)/messages?after=\(after)&limit=100")
@@ -144,7 +145,7 @@ extension Session {
                     data.chats[peerId]?.unread = unread + 1
                 }
             } else {
-                notice(peerId, "Có tin không đọc được trên thiết bị này", seq: message.seq)
+                notice(peerId, unreadableNotice, seq: message.seq)
             }
         }
     }

@@ -13,7 +13,7 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::{invalid, ApiError, App, Session, TOO_MANY};
+use crate::{invalid, social, ApiError, App, Session, TOO_MANY};
 
 /// Một ảnh tối đa 512 KB.
 const MAX_IMAGE: usize = 512 * 1024;
@@ -283,12 +283,13 @@ pub(crate) async fn like(
     session: Session,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, ApiError> {
-    author_of(&app.db, session.user_id, id).await?;
+    let author = author_of(&app.db, session.user_id, id).await?;
     sqlx::query("INSERT INTO post_likes (post_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING")
         .bind(id)
         .bind(session.user_id)
         .execute(&app.db)
         .await?;
+    social::changed(&app, &[author]);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -346,7 +347,7 @@ pub(crate) async fn comment(
     if !(1..=500).contains(&text.chars().count()) || text.chars().any(|c| c.is_control() && c != '\n') {
         return Err(invalid("invalid_comment"));
     }
-    author_of(&app.db, session.user_id, id).await?;
+    let author = author_of(&app.db, session.user_id, id).await?;
     if !app.comments.take(&session.user_id.to_string()) {
         return Err(TOO_MANY);
     }
@@ -357,6 +358,7 @@ pub(crate) async fn comment(
         .bind(text)
         .execute(&app.db)
         .await?;
+    social::changed(&app, &[author]);
     Ok(StatusCode::CREATED)
 }
 

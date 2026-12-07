@@ -19,8 +19,8 @@ Chưa được kiểm chứng: gửi file vào "Cloud của tôi"; tải xem tr�
 | # | Mức | Lỗi | Chỗ |
 |---|---|---|---|
 | L1 | cao | **Đã sửa.** `group_info` giữ một kết nối database rồi xin thêm kết nối nữa. Pool mặc định 10, nhiều yêu cầu cùng lúc có thể kẹt tới khi hết giờ chờ | `chat/conversations.rs`, hàm `group_info` |
-| L2 | cao | File tải lên không bao giờ bị xoá, kể cả khi không tin nào dùng hay hội thoại đã bị xoá. Hạn mức 1 GB mỗi người chỉ tăng, không giảm. `05` có ghi việc dọn nhưng chưa làm | `files.rs` |
-| L3 | vừa | Hàng chờ gửi dùng chung mọi hội thoại. Một hội thoại chưa vào lại được nhóm (`not_joined`) giữ tin của các hội thoại khác | `Session+Send.swift`, `flush` và `reencrypt` |
+| L2 | cao | **Đã sửa một phần:** xoá file khi thu hồi hoặc hội thoại bị xoá; chưa xoá theo thời hạn và file tải lên mà không gửi. File tải lên không bao giờ bị xoá, kể cả khi không tin nào dùng hay hội thoại đã bị xoá. Hạn mức 1 GB mỗi người chỉ tăng, không giảm. `05` có ghi việc dọn nhưng chưa làm | `files.rs` |
+| L3 | vừa | **Đã sửa.** Hàng chờ gửi dùng chung mọi hội thoại. Một hội thoại chưa vào lại được nhóm (`not_joined`) giữ tin của các hội thoại khác | `Session+Send.swift`, `flush` và `reencrypt` |
 | L4 | vừa | Sau reverse proxy (cần cho TLS), mọi người chung một IP: cả server chỉ được 10 lượt đăng ký mỗi giờ, và 5 lần sai mật khẩu của một người chặn tất cả | `auth.rs`, `client_ip` |
 | L5 | vừa | Giới hạn đăng nhập sai chỉ theo IP, không theo tài khoản: đổi IP là dò tiếp được | `auth.rs`, `login` |
 | L6 | thấp | **Đã sửa.** Sau khi chuyển lịch sử, dòng "Có tin không đọc được trên thiết bị này" vẫn còn | `Models/History.swift` |
@@ -30,10 +30,10 @@ Chưa được kiểm chứng: gửi file vào "Cloud của tôi"; tải xem tr�
 | # | Giới hạn | Hệ quả |
 |---|---|---|
 | M1 | **Đã sửa.** Mỗi tin đẩy tới làm app đồng bộ lại tất cả: 2 yêu cầu danh sách, cộng một yêu cầu tin nhắn cho **mỗi** hội thoại, kể cả hội thoại không đổi | 100 hội thoại là khoảng 102 yêu cầu cho một tin |
-| M2 | App hỏi lại 6 thứ mỗi 5 giây | 1.000 người đang mở app là khoảng 1.200 yêu cầu mỗi giây dù không ai làm gì |
+| M2 | **Đã sửa.** App hỏi lại 6 thứ mỗi 5 giây | 1.000 người đang mở app là khoảng 1.200 yêu cầu mỗi giây dù không ai làm gì |
 | M3 | Mỗi tin nhận về: xuất lại toàn bộ trạng thái MLS, tính mã an toàn mọi hội thoại, so toàn bộ lịch sử | Càng nhiều lịch sử càng chậm |
 | M4 | Toàn bộ lịch sử nạp vào bộ nhớ khi mở app | Mở chậm dần |
-| M5 | Danh sách nhóm truy vấn database theo từng nhóm | Chậm khi vào nhiều nhóm |
+| M5 | **Đã sửa.** Danh sách nhóm truy vấn database theo từng nhóm | Chậm khi vào nhiều nhóm |
 | M6 | Kết nối WebSocket và hạn mức nằm trong bộ nhớ một server; mỗi lượt kiểm tra hạn mức duyệt mọi người dùng | Không chạy được hai server; một server chậm dần khi đông |
 | M7 | File nằm trên đĩa của server; ảnh bài đăng nằm trong database | Khó tách máy, database phình |
 

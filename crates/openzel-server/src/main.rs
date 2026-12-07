@@ -11,12 +11,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("openzel-server: http://{addr}");
     // Gói lịch sử quá hạn phải bị xoá kể cả khi không ai gọi tới.
     let expired = db.clone();
+    let files = std::env::var("OPENZEL_FILES_DIR").unwrap_or_else(|_| "data/files".into());
     tokio::spawn(async move {
         let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
         loop {
             every.tick().await;
             if let Err(e) = openzel_server::purge_transfers(&expired).await {
                 eprintln!("transfers: {e}");
+            }
+            if let Err(e) = openzel_server::purge_files(&expired, files.as_ref()).await {
+                eprintln!("files: {e}");
             }
         }
     });

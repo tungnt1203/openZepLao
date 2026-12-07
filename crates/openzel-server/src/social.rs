@@ -49,7 +49,15 @@ pub(crate) async fn blocked_either_way(db: &mut PgConnection, a: Uuid, b: Uuid) 
     .await
 }
 
-async fn delete_friendship(db: &mut PgConnection, low: Uuid, high: Uuid) -> Result<(), sqlx::Error> {
+/// Báo các máy đang mở tải lại bạn bè, thiết bị, hoạt động.
+pub(crate) fn changed(app: &App, users: &[Uuid]) {
+    for user in users {
+        app.hub.push(*user, r#"{"type":"social"}"#, &[]);
+    }
+}
+
+/// `true` nếu đã có quan hệ để xoá.
+async fn delete_friendship(db: &mut PgConnection, low: Uuid, high: Uuid) -> Result<bool, sqlx::Error> {
     let status: Option<String> = sqlx::query_scalar(
         "DELETE FROM friendships WHERE user_low = $1 AND user_high = $2 RETURNING status",
     )
@@ -61,7 +69,7 @@ async fn delete_friendship(db: &mut PgConnection, low: Uuid, high: Uuid) -> Resu
     if status.as_deref() == Some("accepted") {
         set_accepted(db, low, high, false).await?;
     }
-    Ok(())
+    Ok(status.is_some())
 }
 
 async fn set_accepted(db: &mut PgConnection, low: Uuid, high: Uuid, accepted: bool) -> Result<(), sqlx::Error> {
@@ -116,6 +124,7 @@ pub(crate) async fn add_friend(
         set_accepted(&mut tx, low, high, true).await?;
     }
     tx.commit().await?;
+    changed(&app, &[me, other]);
     let status = if status == "accepted" { FriendStatus::Accepted } else { FriendStatus::Pending };
     Ok(Json(FriendResponse { status }))
 }
@@ -129,6 +138,7 @@ pub(crate) async fn remove_friend(
     let (mut tx, low, high) = lock_pair(&app, session.user_id, other).await?;
     delete_friendship(&mut tx, low, high).await?;
     tx.commit().await?;
+    changed(&app, &[session.user_id, other]);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -169,8 +179,11 @@ pub(crate) async fn block(
         .bind(other)
         .execute(&mut *tx)
         .await?;
-    delete_friendship(&mut tx, low, high).await?;
+    let had = delete_friendship(&mut tx, low, high).await?;
     tx.commit().await?;
+    // Người bị chặn chỉ được báo khi danh sách của họ thật sự đổi.
+    let users = [session.user_id, other];
+    changed(&app, if had { &users } else { &users[..1] });
     Ok(StatusCode::NO_CONTENT)
 }
 

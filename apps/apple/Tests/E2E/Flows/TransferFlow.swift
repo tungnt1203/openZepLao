@@ -3,7 +3,8 @@ import Foundation
 @testable import OpenZelKit
 
 /// Chuyển lịch sử sang máy mới qua server thật.
-func transferFlow() async throws {
+/// Trả về số điện thoại hai tài khoản, đã trò chuyện với nhau.
+func transferFlow() async throws -> (String, String) {
     let (phone, friendPhone) = (newPhone(), newPhone())
     try await Session.register(server: server, phone: phone, password: "mat-khau-thu", name: "Chuyen")
     try await Session.register(server: server, phone: friendPhone, password: "mat-khau-thu", name: "Ban")
@@ -24,7 +25,7 @@ func transferFlow() async throws {
     let receiver = try await new.requestHistory()
     check(try await new.historyOffer() == nil, "may moi khong tu nhan")
     check(try await new.code(for: receiver) == nil, "chua co may nhan thi chua co ma")
-    guard let offer = try await old.historyOffer() else { return check(false, "may cu thay yeu cau") }
+    guard let offer = try await old.historyOffer() else { fatalError("may cu thay yeu cau") }
     let sender = try await old.accept(offer)
     check(try await old.code(for: sender) == nil, "chua mo khoa thi chua co ma")
     let shown = try await new.code(for: receiver)
@@ -45,7 +46,7 @@ func transferFlow() async throws {
 
     // Server tráo khoá máy mới: mã băm không khớp thì máy cũ dừng và huỷ.
     let forged = try await new.requestHistory()
-    guard let second = try await old.historyOffer() else { return check(false, "may cu thay yeu cau moi") }
+    guard let second = try await old.historyOffer() else { fatalError("may cu thay yeu cau moi") }
     let careful = try await old.accept(second)
     let fake = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation
     _ = try await new.api.request("PUT", "/v1/transfers/\(forged.id)/new-key", body: ["key": fake])
@@ -55,4 +56,5 @@ func transferFlow() async throws {
     } catch { check((error as? APIError)?.code == "key_mismatch", "khoa khong khop thi dung") }
     check((try? await new.code(for: forged)) == nil, "yeu cau da bi huy")
     for session in [old, new, friend] { await session.logout() }
+    return (phone, friendPhone)
 }

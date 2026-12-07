@@ -178,7 +178,10 @@ extension Session {
         var retries = 0
         // Cảm xúc, thu hồi không có dòng riêng để ghi lỗi: báo cho người gọi.
         var rejected: APIError?
-        while let item = data.outbox.first {
+        // Hội thoại chưa vào lại được nhóm: tin của nó nằm chờ, tin nơi khác vẫn đi.
+        var held: Set<String> = []
+        while let index = data.outbox.firstIndex(where: { !held.contains($0.peerId) }) {
+            let item = data.outbox[index]
             let line = data.chats[item.peerId]?.lines.firstIndex { $0.id == item.clientMsgId }
             do {
                 let reply = try await transmit(Frame(
@@ -187,9 +190,13 @@ extension Session {
                 if let line {
                     data.chats[item.peerId]?.lines[line].seq = reply.seq
                 } else if let content = item.content {
-                    applyControl(Content(decoding: content), from: me.id, peerId: item.peerId)
+                    let decoded = Content(decoding: content)
+                    let file = recalledFile(decoded, peerId: item.peerId)
+                    applyControl(decoded, from: me.id, peerId: item.peerId)
+                    // Không xoá được lúc này thì file còn trên server, nhưng không ai thấy tin nữa.
+                    if let file { _ = try? await api.request("DELETE", "/v1/files/\(file.id)") }
                 }
-                data.outbox.removeFirst()
+                data.outbox.remove(at: index)
             } catch let error as APIError {
                 // Mất mạng hoặc quá nhanh: giữ nguyên bản mã, gửi lại sau.
                 if error.code == "offline" || error.code == "too_many_requests" { throw error }
@@ -197,16 +204,27 @@ extension Session {
                     retries += 1
                     // Tin cũ vẫn nằm trong hàng đợi nếu đồng bộ lỗi.
                     try await syncLocked()
-                    try reencrypt(item.peerId)
+                    do {
+                        try reencrypt(item.peerId)
+                    } catch let error as APIError where error.code == "not_joined" {
+                        held.insert(item.peerId)
+                        retries = 0
+                    }
                     continue
                 }
-                data.outbox.removeFirst()
+                data.outbox.remove(at: index)
                 if let line { data.chats[item.peerId]?.lines[line].failed = error.code } else { rejected = error }
             }
             retries = 0
             try save()
         }
         if let rejected { throw rejected }
+    }
+
+    /// File của tin sắp bị thu hồi, nếu là tin của mình.
+    private func recalledFile(_ content: Content, peerId: String) -> FileRef? {
+        guard case .recall(let target) = content else { return nil }
+        return data.chats[peerId]?.lines.first { $0.id == target && $0.kind == .mine }?.file
     }
 
     /// Khoá nhóm đã đổi: mọi tin đang chờ của người này đều cũ. Mã hoá lại cả loạt

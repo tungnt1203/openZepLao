@@ -35,7 +35,7 @@ struct InfoPanel: View {
                 }
                 Divider()
                 if chat?.isGroup == true {
-                    if chat?.left != true {
+                    if chat?.left != true && chat?.cloud != true {
                         row("person.2", "Thành viên (\(chat?.members?.count ?? 0))", openMembers)
                     }
                 } else {

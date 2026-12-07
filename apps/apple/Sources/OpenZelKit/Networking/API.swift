@@ -65,6 +65,7 @@ struct RemoteGroup: Codable {
     let link_code: String?
     let requests: [JoinRequest]
     let avatar: String?
+    let cloud: Bool
 }
 
 struct LoginResponse: Codable { let token: String; let user: User }

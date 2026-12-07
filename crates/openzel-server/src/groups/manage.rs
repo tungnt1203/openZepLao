@@ -12,12 +12,12 @@ use openzel_protocol::{
 use uuid::Uuid;
 
 use super::{
-    friends, insert_member, lock, notify, rank, valid_name, MAX_MEMBERS, NOT_ALLOWED, NOT_FOUND,
+    friends, insert_member, lock, not_cloud, notify, rank, valid_name, MAX_MEMBERS, NOT_ALLOWED, NOT_FOUND,
 };
 use crate::{devices::NO_DEVICE, invalid, ApiError, App, Session, TOO_MANY};
 
 /// id, tên, `last_seq`, `admins_only`, `approval`, `link_code`, người gọi có quyền quản lý, phiên bản ảnh.
-type GroupRow = (Uuid, String, i64, bool, bool, Option<Uuid>, bool, Option<Uuid>);
+type GroupRow = (Uuid, String, i64, bool, bool, Option<Uuid>, bool, Option<Uuid>, bool);
 
 pub(crate) async fn create(
     State(app): State<App>,
@@ -69,7 +69,7 @@ pub(crate) async fn create(
 
 pub(crate) async fn list(State(app): State<App>, session: Session) -> Result<Json<Vec<Group>>, ApiError> {
     let groups: Vec<GroupRow> = sqlx::query_as(
-        "SELECT c.id, c.name, c.last_seq, c.admins_only, c.approval, c.link_code, m.admin OR m.deputy, c.avatar_version
+        "SELECT c.id, c.name, c.last_seq, c.admins_only, c.approval, c.link_code, m.admin OR m.deputy, c.avatar_version, c.cloud_owner IS NOT NULL
          FROM conversations c
          JOIN group_members m ON m.conversation_id = c.id
          WHERE m.user_id = $1 ORDER BY c.id",
@@ -78,7 +78,7 @@ pub(crate) async fn list(State(app): State<App>, session: Session) -> Result<Jso
     .fetch_all(&app.db)
     .await?;
     let mut result = Vec::with_capacity(groups.len());
-    for (id, name, last_seq, admins_only, approval, link_code, manages, avatar) in groups {
+    for (id, name, last_seq, admins_only, approval, link_code, manages, avatar, cloud) in groups {
         let requests: Vec<(Uuid, String)> = sqlx::query_as(
             "SELECT u.id, u.display_name FROM join_requests r JOIN users u ON u.id = r.user_id
              WHERE r.conversation_id = $1 AND $2 ORDER BY r.created_at, u.id",
@@ -116,6 +116,7 @@ pub(crate) async fn list(State(app): State<App>, session: Session) -> Result<Jso
             link_code: link_code.filter(|_| manages),
             requests: requests.into_iter().map(|(id, display_name)| JoinRequest { id, display_name }).collect(),
             avatar,
+            cloud,
         });
     }
     Ok(Json(result))
@@ -129,6 +130,7 @@ pub(crate) async fn rename(
 ) -> Result<StatusCode, ApiError> {
     let name = valid_name(&req.name)?;
     let (mut tx, rank) = lock(&app, id, session.user_id).await?;
+    not_cloud(&mut tx, id).await?;
     if !rank.manages() {
         return Err(NOT_ALLOWED);
     }
@@ -150,6 +152,7 @@ pub(crate) async fn add(
     Json(req): Json<NewMember>,
 ) -> Result<StatusCode, ApiError> {
     let (mut tx, rank) = lock(&app, id, session.user_id).await?;
+    not_cloud(&mut tx, id).await?;
     if !rank.manages() || !friends(&mut tx, session.user_id, req.user_id).await? {
         return Err(NOT_ALLOWED);
     }
@@ -166,6 +169,7 @@ pub(crate) async fn remove(
     Path((id, user)): Path<(Uuid, Uuid)>,
 ) -> Result<StatusCode, ApiError> {
     let (mut tx, me) = lock(&app, id, session.user_id).await?;
+    not_cloud(&mut tx, id).await?;
     if user != session.user_id && !me.admin {
         let target = rank(&mut tx, id, user).await?;
         if !me.deputy || target.is_some_and(|(admin, deputy)| admin || deputy) {
@@ -216,6 +220,7 @@ pub(crate) async fn set_role(
     Json(req): Json<Role>,
 ) -> Result<StatusCode, ApiError> {
     let (mut tx, me) = lock(&app, id, session.user_id).await?;
+    not_cloud(&mut tx, id).await?;
     if !me.admin || user == session.user_id {
         return Err(NOT_ALLOWED);
     }
@@ -242,6 +247,7 @@ pub(crate) async fn settings(
     Json(req): Json<GroupSettings>,
 ) -> Result<StatusCode, ApiError> {
     let (mut tx, me) = lock(&app, id, session.user_id).await?;
+    not_cloud(&mut tx, id).await?;
     if !me.admin {
         return Err(NOT_ALLOWED);
     }

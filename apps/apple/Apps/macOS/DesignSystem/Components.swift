@@ -41,7 +41,13 @@ struct Avatar: View {
     }
 
     @ViewBuilder private var picture: some View {
-        if let image = model?.avatars[user.id] {
+        if model?.chats.contains(where: { $0.id == user.id && $0.cloud == true }) == true {
+            Image(systemName: "icloud.fill")
+                .font(.system(size: size * 0.45))
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background(Theme.accent, in: Circle())
+        } else if let image = model?.avatars[user.id] {
             Image(nsImage: image).resizable().scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(Circle())

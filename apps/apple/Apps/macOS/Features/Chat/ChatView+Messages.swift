@@ -89,7 +89,10 @@ extension ChatView {
         VStack(spacing: 8) {
             Avatar(user: peer, size: 72)
             Text(peer.display_name).font(.title3.bold())
-            if let members = chat?.members {
+            if chat?.cloud == true {
+                Text("Chỉ mình bạn thấy. Máy đăng nhập sau không đọc được những gì gửi trước đó.")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else if let members = chat?.members {
                 Text("\(members.count) thành viên").font(.caption).foregroundStyle(.secondary)
             } else if let bio = model.profiles[peer.id]?.bio, !bio.isEmpty {
                 Text(bio).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)

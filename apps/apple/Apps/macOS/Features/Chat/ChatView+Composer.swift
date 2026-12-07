@@ -20,7 +20,7 @@ extension ChatView {
                         }
                     IconButton(icon: "mic", title: "Ghi tin nhắn thoại") { model.perform { try await recorder.start() } }
                         .disabled(recorder.started != nil)
-                    if chat?.isGroup == true {
+                    if chat?.isGroup == true, chat?.cloud != true {
                         IconButton(icon: "chart.bar", title: "Tạo bình chọn") { creatingPoll = true }
                     }
                 }

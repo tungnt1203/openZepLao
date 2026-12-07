@@ -19,6 +19,20 @@ extension Session {
         }
     }
 
+    /// "Cloud của tôi": tạo nếu chưa có. Mã hoá đầu cuối như nhóm; máy đăng nhập sau
+    /// không đọc được những gì gửi trước đó.
+    public func openCloud() async throws -> User {
+        struct Created: Decodable { let id: String }
+        struct Empty: Encodable {}
+        let created: Created = try await api.post("/v1/cloud", body: Empty())
+        return try await queue.run { [self] in
+            try await syncLocked()
+            try await ensureGroup(created.id)
+            guard let peer = data.chats[created.id]?.peer else { throw APIError("not_found") }
+            return peer
+        }
+    }
+
     public func addMember(_ userId: String, to groupId: String) async throws {
         _ = try await api.request("POST", "/v1/groups/\(groupId)/members", body: ["user_id": userId])
         await bringIn(userId, to: groupId)
@@ -140,6 +154,7 @@ extension Session {
             chat.linkCode = group.link_code
             chat.requests = group.requests
             chat.avatar = group.avatar
+            chat.cloud = group.cloud
             chat.left = nil
             data.chats[group.id] = chat
             guard let old else { continue }

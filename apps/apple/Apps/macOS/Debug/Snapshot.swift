@@ -111,6 +111,11 @@ enum Snapshot {
         try await render("thanh-vien", GroupSheet(model: model, groupId: group.id).environment(model), output)
         try await render("sua-ho-so", EditProfileSheet(model: model).environment(model), output)
         try await render("ho-so", ProfileSheet(model: model, user: lanUser).environment(model), output)
+        let cloud = try await me.openCloud()
+        try await me.send("Mật khẩu wifi nhà: nhớ đổi cuối tháng", to: cloud)
+        try await model.refresh()
+        model.selected = cloud
+        try await save("cloud", output)
         try await lan.createPost("Sáng nay trời đẹp quá!", images: [sample(.systemTeal), sample(.systemOrange)])
         try await minh.createPost("Đang ở quán quen ☕️", images: [], moment: true)
         model.tab = .diary

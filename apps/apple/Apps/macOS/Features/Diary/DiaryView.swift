@@ -246,7 +246,7 @@ struct PostCard: View {
             }
             if !post.text.isEmpty { Text(post.text).textSelection(.enabled) }
             if post.shared { originalCard }
-            if post.image_count > 0 { PostPhotos(model: model, post: post) }
+            if post.image_count > 0 { PostPhotos(model: model, postId: post.id, count: post.image_count) }
             HStack(spacing: 18) {
                 Button { toggleLike() } label: {
                     HStack(spacing: 4) {
@@ -355,21 +355,25 @@ struct PostCard: View {
 
     @ViewBuilder private var originalCard: some View {
         if let original = post.original {
-            Button {
-                model.perform { viewingOriginal = try await model.session?.post(original.id) }
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(original.author_name).bold()
-                    if !original.text.isEmpty { Text(original.text).lineLimit(4) }
-                    if original.image_count > 0 {
-                        Label("\(original.image_count) ảnh", systemImage: "photo").font(.caption)
+            VStack(alignment: .leading, spacing: 6) {
+                Button {
+                    model.perform { viewingOriginal = try await model.session?.post(original.id) }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(original.author_name).bold()
+                        if !original.text.isEmpty { Text(original.text).lineLimit(4) }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+                .buttonStyle(.plain)
+                .help("Mở bài gốc")
+                if original.image_count > 0 {
+                    PostPhotos(model: model, postId: original.id, count: original.image_count)
+                }
             }
-            .buttonStyle(.plain)
+            .padding(10)
+            .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
         } else {
             Text("Bài gốc không còn hoặc bạn không được xem")
                 .font(.caption).foregroundStyle(.secondary)

@@ -5,7 +5,8 @@ import SwiftUI
 /// Ảnh của một bài: một ảnh giữ nguyên tỉ lệ, nhiều ảnh xếp ô vuông. Bấm để xem lớn.
 struct PostPhotos: View {
     let model: AppModel
-    let post: Post
+    let postId: String
+    let count: Int
     @State private var viewing: Viewing?
 
     private struct Viewing: Identifiable {
@@ -14,15 +15,15 @@ struct PostPhotos: View {
 
     var body: some View {
         Group {
-            if post.image_count == 1 {
-                tile(0) { PostImage(model: model, postId: post.id, index: 0).frame(maxHeight: 420) }
+            if count == 1 {
+                tile(0) { PostImage(model: model, postId: postId, index: 0).frame(maxHeight: 420) }
             } else {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible())], spacing: 4) {
-                    ForEach(0..<post.image_count, id: \.self) { index in
+                    ForEach(0..<count, id: \.self) { index in
                         tile(index) {
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
-                                .overlay { PostImage(model: model, postId: post.id, index: index, fill: true) }
+                                .overlay { PostImage(model: model, postId: postId, index: index, fill: true) }
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
                                 .contentShape(Rectangle())
                         }
@@ -30,7 +31,7 @@ struct PostPhotos: View {
                 }
             }
         }
-        .sheet(item: $viewing) { PostImageViewer(model: model, post: post, index: $0.id) }
+        .sheet(item: $viewing) { PostImageViewer(model: model, postId: postId, count: count, index: $0.id) }
     }
 
     private func tile(_ index: Int, @ViewBuilder _ content: () -> some View) -> some View {
@@ -77,22 +78,23 @@ struct PostImage: View {
 /// Xem ảnh lớn, chuyển qua lại giữa các ảnh của một bài.
 struct PostImageViewer: View {
     let model: AppModel
-    let post: Post
+    let postId: String
+    let count: Int
     @State var index: Int
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(spacing: 10) {
-            PostImage(model: model, postId: post.id, index: index)
+            PostImage(model: model, postId: postId, index: index)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 IconButton(icon: "chevron.left", title: "Ảnh trước") { index -= 1 }
                     .keyboardShortcut(.leftArrow, modifiers: [])
                     .disabled(index == 0)
-                Text("\(index + 1)/\(post.image_count)").monospacedDigit()
+                Text("\(index + 1)/\(count)").monospacedDigit()
                 IconButton(icon: "chevron.right", title: "Ảnh sau") { index += 1 }
                     .keyboardShortcut(.rightArrow, modifiers: [])
-                    .disabled(index + 1 >= post.image_count)
+                    .disabled(index + 1 >= count)
                 Spacer()
                 Button("Lưu…", action: save)
                 Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -109,7 +111,7 @@ struct PostImageViewer: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let number = index
         model.perform {
-            guard let data = try await model.session?.postImage(post.id, number) else { return }
+            guard let data = try await model.session?.postImage(postId, number) else { return }
             try data.write(to: url)
         }
     }

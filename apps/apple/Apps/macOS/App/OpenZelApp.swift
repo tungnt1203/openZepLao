@@ -22,9 +22,12 @@ struct OpenZelApp: App {
             }
             .frame(minWidth: 860, minHeight: 560)
             .tint(Theme.accent)
-            #if DEBUG
-            .task { await Snapshot.runIfAsked(model) }
-            #endif
+            .task {
+                model.resume()
+                #if DEBUG
+                await Snapshot.runIfAsked(model)
+                #endif
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1100, height: 720)

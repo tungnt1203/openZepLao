@@ -100,7 +100,8 @@ struct MainView: View {
                 // Hai danh sách có id trùng nhau: dựng lại khi đổi, kẻo hiện nhầm dòng cũ.
                 .id(tab)
             }
-            if let error = model.error {
+            // Đang mở khung chat thì lỗi hiện ở đó.
+            if let error = model.error, model.selected == nil {
                 Text(error).font(.caption).foregroundStyle(.red).padding(8)
             }
         }

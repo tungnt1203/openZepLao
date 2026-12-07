@@ -9,6 +9,11 @@ extension Session {
         try await queue.run { [self] in
             // Tin còn chờ gửi thì không xoá, vì nó vẫn sẽ được gửi đi.
             guard !data.outbox.contains(where: { $0.clientMsgId == lineId }) else { return }
+            // File chưa gửi được chỉ có trên máy: bỏ luôn bản trong máy.
+            if let line = data.chats[peerId]?.lines.first(where: { $0.id == lineId && $0.failed != nil }),
+               let file = line.file, let path = try? cachePath(file.id) {
+                try? FileManager.default.removeItem(at: path)
+            }
             data.chats[peerId]?.lines.removeAll { $0.id == lineId && $0.kind != .notice }
             data.chats[peerId]?.pins?.removeAll { $0 == lineId }
             try save()

@@ -1,0 +1,65 @@
+# openZel: Làm sâu nhắn tin 1-1
+
+Trạng thái: đang làm nhóm 1.
+
+Cột "Hiện tại":
+- **Có test**: đã có kiểm thử tự động cho phần xử lý, chưa chắc giao diện đúng
+- **Lỗi** / **Thiếu**: thấy khi đọc code, chưa tái hiện bằng tay
+- **Chưa thử**: chưa biết đạt hay không
+
+## Gửi tin
+| # | Tình huống | Hiện tại |
+|---|---|---|
+| G1 | Tin đầu tiên với một người, đúng lúc mất mạng: chữ vừa gõ phải còn | **Đã sửa**, có test: tin nằm lại, ghi lỗi, bấm "Gửi lại" |
+| G2 | Bấm "Gửi lại" mà vẫn lỗi: tin phải còn | **Đã sửa**, có test |
+| G3 | Mất mạng ở hội thoại đã có: tin chờ rồi tự gửi khi có mạng | Chưa thử |
+| G4 | Tắt app khi đang gửi: mở lại vẫn gửi, không trùng | Chưa thử (server đã chặn trùng) |
+| G5 | Gửi dồn dập quá 60 tin mỗi phút: tin chờ và tự gửi, người dùng hiểu vì sao | Chưa thử |
+| G6 | Tin dài quá 4000 ký tự: báo lỗi, giữ nguyên chữ | Chưa thử |
+| G7 | Gõ tiếng Việt rồi bấm Enter khi bộ gõ chưa chốt chữ | Chưa thử |
+
+## Trạng thái tin
+| # | Tình huống | Hiện tại |
+|---|---|---|
+| T1 | Đang gửi, đã gửi, đã xem, lỗi | Có, chưa thử trên giao diện |
+| T2 | "Đã nhận" (máy người kia đã tải về, chưa mở) | **Thiếu** |
+| T3 | Lỗi hiện ngay cạnh tin hoặc ô nhập | **Đã sửa** cho khung chat đang mở, cần thử tay |
+
+## Ảnh và file
+| # | Tình huống | Hiện tại |
+|---|---|---|
+| F1 | Dán ảnh từ bộ nhớ tạm bằng ⌘V | **Thiếu** |
+| F2 | Xem trước và xác nhận trước khi gửi | **Thiếu**: chọn là gửi ngay |
+| F3 | Thấy tiến độ từng file, huỷ được | **Thiếu**: chỉ có một vòng quay chung |
+| F4 | Tải lên lỗi: file nằm lại trong khung chat, gửi lại được | **Đã sửa**, có test |
+| F5 | Chọn nhiều file, một file lỗi: các file còn lại vẫn gửi | **Đã sửa**, chưa có test (nằm ở tầng giao diện), cần thử tay |
+| F6 | Kéo thả file từ Finder | Có, chưa thử |
+
+## Đọc lại
+| # | Tình huống | Hiện tại |
+|---|---|---|
+| D1 | Mở hội thoại có nhiều tin chưa đọc: đứng ở tin chưa đọc đầu tiên | **Thiếu**: luôn mở ở cuối |
+| D2 | Đang xem tin cũ thì có tin mới: không bị kéo xuống, có nút nhảy xuống | Chưa thử, chưa có nút |
+| D3 | Lịch sử vài nghìn tin: mở và cuộn vẫn mượt | Chưa thử (`08` ghi nhận M3, M4) |
+| D4 | Tìm trong hội thoại và nhảy tới tin cũ | Chưa thử trên giao diện |
+
+## Thao tác trên tin
+| # | Tình huống | Hiện tại |
+|---|---|---|
+| M1 | Trả lời, cảm xúc, sửa, thu hồi, ghim | Có test |
+| M2 | Bấm vào đoạn trích để nhảy tới tin gốc | Chưa thử |
+| M3 | Chọn nhiều tin để chuyển tiếp hoặc xoá | **Thiếu** |
+
+## Nhiều thiết bị
+| # | Tình huống | Hiện tại |
+|---|---|---|
+| N1 | Hai máy cùng tài khoản thấy cùng tin, cùng trạng thái đã đọc | Có test |
+| N2 | Máy mới lấy tin cũ từ máy kia | Có test phần xử lý; nút trên hai cửa sổ chưa thử (`08`) |
+
+## Thứ tự làm đề xuất
+1. **Không được mất dữ liệu:** G1, G2, F4, F5, T3
+2. **Dùng hằng ngày:** F1, F2, F3, D1, D2
+3. **Thử các mục "Chưa thử"**, sửa cái nào hỏng
+4. **Thêm:** T2, M3
+
+Xong một nhóm thì dùng tay rồi mới sang nhóm sau.

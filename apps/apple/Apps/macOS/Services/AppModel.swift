@@ -123,6 +123,13 @@ final class AppModel {
             "invalid_avatar": "Không đọc được ảnh này",
             "no_microphone": "Không dùng được micro. Mở app từ OpenZel.app và cho phép trong Cài đặt hệ thống",
             "already_open": "Tài khoản này đang mở ở một cửa sổ khác trên máy",
+            "invalid_tags": "Chỉ gắn thẻ được bạn bè, tối đa 20 người, và bài không để riêng tư",
+            "invalid_report": "Ghi chú báo cáo tối đa 500 ký tự",
+            "invalid_reaction": "Cảm xúc này không dùng được",
+            "invalid_timer": "Thời hạn này không dùng được",
+            "cannot_target_self": "Không làm được với chính mình",
+            "no_group": "Hội thoại chưa có tin nào",
+            "not_joined": "Máy này chưa vào được hội thoại, thử lại sau",
         ][code] ?? "Lỗi: \(code)"
     }
 
@@ -134,6 +141,57 @@ final class AppModel {
             try await session.sync()
             try await refresh()
         }
+    }
+
+    /// Mở lại phiên lần trước, kể cả khi đang mất mạng.
+    func resume() {
+        guard session == nil else { return }
+        busy = true
+        perform { [self] in
+            defer { busy = false }
+            do {
+                if let session = try Session.resume(server: server, directory: directory, keys: keys) {
+                    await attach(session)
+                }
+            } catch let error as APIError where error.code == "already_open" {
+                // Cửa sổ thứ hai: để người dùng đăng nhập tài khoản khác.
+            }
+        }
+    }
+
+    private func attach(_ session: Session) async {
+        session.onChange = { [weak self] chats in
+            Task { @MainActor in
+                guard let self else { return }
+                // Có tin mới từ người đó thì thôi hiện "đang gõ".
+                for chat in chats where chat.lines.count > self.chats.first(where: { $0.id == chat.id })?.lines.count ?? 0 {
+                    self.typing[chat.id] = nil
+                }
+                self.alert(old: self.chats, new: chats)
+                self.chats = chats
+                self.updateBadge()
+            }
+        }
+        session.onTyping = { [weak self] chat, user in
+            Task { @MainActor in self?.showTyping(chat, user) }
+        }
+        session.sendsReadReceipts = sendsReadReceipts
+        session.onSocial = { [weak self] in
+            Task { @MainActor in try? await self?.refresh() }
+        }
+        session.onTransfer = { [weak self] in
+            Task { @MainActor in try? await self?.checkHistoryOffer() }
+        }
+        notifications.onOpen = { [weak self] id in
+            guard let self else { return }
+            if id == "diary" { return self.tab = .diary }
+            self.selected = self.chats.first { $0.id == id }?.peer ?? self.selected
+        }
+        notifications.start()
+        self.session = session
+        chats = await session.chats()
+        updateBadge()
+        startPolling()
     }
 
     func login(phone: String, password: String, name: String?, replaceOldest: Bool = false) {
@@ -153,38 +211,7 @@ final class AppModel {
                 atDeviceLimit = true
                 throw error
             }
-            session.onChange = { [weak self] chats in
-                Task { @MainActor in
-                    guard let self else { return }
-                    // Có tin mới từ người đó thì thôi hiện "đang gõ".
-                    for chat in chats where chat.lines.count > self.chats.first(where: { $0.id == chat.id })?.lines.count ?? 0 {
-                        self.typing[chat.id] = nil
-                    }
-                    self.alert(old: self.chats, new: chats)
-                    self.chats = chats
-                    self.updateBadge()
-                }
-            }
-            session.onTyping = { [weak self] chat, user in
-                Task { @MainActor in self?.showTyping(chat, user) }
-            }
-            session.sendsReadReceipts = sendsReadReceipts
-            session.onSocial = { [weak self] in
-                Task { @MainActor in try? await self?.refresh() }
-            }
-            session.onTransfer = { [weak self] in
-                Task { @MainActor in try? await self?.checkHistoryOffer() }
-            }
-            notifications.onOpen = { [weak self] id in
-                guard let self else { return }
-                if id == "diary" { return self.tab = .diary }
-                self.selected = self.chats.first { $0.id == id }?.peer ?? self.selected
-            }
-            notifications.start()
-            self.session = session
-            chats = await session.chats()
-            updateBadge()
-            startPolling()
+            await attach(session)
         }
     }
 
@@ -361,7 +388,12 @@ final class AppModel {
     /// Gửi lần lượt để giữ đúng thứ tự đã chọn.
     func sendFiles(_ urls: [URL], to peer: User) {
         perform { [self] in
-            for url in urls { try await upload(url, to: peer) }
+            // Một file lỗi không được chặn các file sau.
+            var failure: Error?
+            for url in urls {
+                do { try await upload(url, to: peer) } catch { failure = error }
+            }
+            if let failure { throw failure }
         }
     }
 
@@ -450,7 +482,9 @@ final class AppModel {
            let new = latest.first(where: { $0.unread && $0.created_at > since }), !NSApp.isActive {
             notifications.show(
                 chatId: "diary", title: new.user_name,
-                body: new.comment == nil ? "Đã thích bài của bạn" : "Đã bình luận bài của bạn")
+                body: new.tag ? "Đã gắn thẻ bạn trong một bài"
+                    : new.comment == nil ? "Đã thả \(new.emoji ?? "❤️") vào bài của bạn"
+                    : new.reply ? "Đã trả lời bình luận của bạn" : "Đã bình luận bài của bạn")
         }
         notifiedActivity = latest.first?.created_at ?? notifiedActivity ?? ""
         activity = latest

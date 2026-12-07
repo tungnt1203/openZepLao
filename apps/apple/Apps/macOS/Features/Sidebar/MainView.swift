@@ -50,6 +50,7 @@ struct MainView: View {
         .sheet(isPresented: $editingProfile) { EditProfileSheet(model: model) }
         .sheet(isPresented: $creatingGroup) { NewGroupSheet(model: model) }
         .sheet(isPresented: $addingFriend) { AddFriendSheet(model: model) }
+        .sheet(item: $model.historyOffer) { TransferSheet(model: model, offer: $0) }
     }
 
     /// Ô tìm kiếm và danh sách hội thoại hoặc danh bạ.

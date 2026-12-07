@@ -18,7 +18,7 @@ struct RemoteTransfer: Codable {
 
 /// Máy mới đang xin lịch sử.
 public final class HistoryReceiver: @unchecked Sendable {
-    let id: String
+    public let id: String
     let key: Curve25519.KeyAgreement.PrivateKey
     /// Khoá máy cũ thấy lần đầu; sau đó không được đổi.
     var oldKey: Data?
@@ -30,7 +30,7 @@ public final class HistoryReceiver: @unchecked Sendable {
 
 /// Máy cũ đã nhận yêu cầu.
 public final class HistorySender: @unchecked Sendable {
-    let id: String
+    public let id: String
     /// Mã băm thấy lúc nhận; server đổi sau đó cũng không có tác dụng.
     let commitment: Data
     let key = Curve25519.KeyAgreement.PrivateKey()

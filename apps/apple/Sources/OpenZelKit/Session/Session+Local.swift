@@ -29,6 +29,24 @@ extension Session {
         }
     }
 
+    /// Xoá tin tự xoá đã đến hạn.
+    public func expire(now: Date = Date()) async throws {
+        try await queue.run { [self] in
+            removeExpired(at: now)
+            try save()
+        }
+    }
+
+    /// Đặt cho cả hội thoại; `nil` là tắt.
+    public func setTimer(_ seconds: Int?, peerId: String) async throws {
+        try await queue.run { [self] in
+            guard let id = data.chats[peerId]?.conversationId else { throw APIError("no_group") }
+            struct Timer: Encodable { let seconds: Int? }
+            _ = try await api.request("PUT", "/v1/conversations/\(id)/timer", body: Timer(seconds: seconds))
+            try await syncLocked()
+        }
+    }
+
     public func setArchived(_ on: Bool, peerId: String) async throws {
         try await queue.run { [self] in
             data.chats[peerId]?.archived = on ? true : nil

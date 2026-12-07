@@ -66,6 +66,8 @@ struct RemoteGroup: Codable {
     let requests: [JoinRequest]
     let avatar: String?
     let cloud: Bool
+    let ttl: Int?
+    let ttl_by: String?
 }
 
 struct LoginResponse: Codable { let token: String; let user: User }
@@ -75,6 +77,8 @@ struct RemoteConversation: Codable {
     let last_seq: Int
     let pending: Bool
     let device_keys: [Data]
+    var ttl: Int?
+    var ttl_by: String?
 }
 struct GroupInfoResponse: Codable { let group_info: Data; let epoch: UInt64 }
 struct KeyPackagesResponse: Codable { let packages: [Data] }
@@ -103,6 +107,7 @@ struct RemoteMessage: Codable {
     let kind: String
     let ciphertext: Data
     let created_at: String
+    let ttl: Int?
 
     var date: Date? { serverDate(created_at) }
 }

@@ -633,3 +633,45 @@ async fn deputies_links_and_approval_follow_permissions() {
     let new_admin = g["members"].as_array().unwrap().iter().find(|m| m["admin"] == true).unwrap();
     assert_eq!((new_admin["id"].as_str(), new_admin["deputy"].as_bool()), (Some(b.id.as_str()), Some(false)));
 }
+
+#[tokio::test]
+async fn expired_messages_are_deleted() {
+    let (_, db) = common::app().await;
+    let (user, conversation) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+    sqlx::query("INSERT INTO users (id, display_name, password_hash) VALUES ($1, 'x', '')")
+        .bind(user)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO conversations (id, name, epoch, group_info, low_accepted, high_accepted)
+         VALUES ($1, 'x', 0, ''::bytea, false, false)",
+    )
+    .bind(conversation)
+    .execute(&db)
+    .await
+    .unwrap();
+    // Một tin đã quá hạn, một tin còn hạn, một tin không có hạn.
+    for (seq, age, ttl) in [(1, 90_000, Some(86_400)), (2, 10, Some(86_400)), (3, 90_000, None)] {
+        sqlx::query(
+            "INSERT INTO messages (conversation_id, seq, sender_id, client_msg_id, kind, epoch, ciphertext, ttl, created_at)
+             VALUES ($1, $2, $3, $4, 'application', 0, ''::bytea, $5, now() - make_interval(secs => $6))",
+        )
+        .bind(conversation)
+        .bind(seq as i64)
+        .bind(user)
+        .bind(uuid::Uuid::new_v4())
+        .bind(ttl)
+        .bind(age as f64)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    openzel_server::purge_messages(&db).await.unwrap();
+    let left: Vec<i64> = sqlx::query_scalar("SELECT seq FROM messages WHERE conversation_id = $1 ORDER BY seq")
+        .bind(conversation)
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    assert_eq!(left, [2, 3]);
+}

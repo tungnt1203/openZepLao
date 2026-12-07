@@ -22,7 +22,7 @@ actor SerialQueue {
 actor Pending {
     var waiting: [String: CheckedContinuation<Reply, Error>] = [:]
 
-    struct Reply: Sendable { let conversationId: String; let seq: Int }
+    struct Reply: Sendable { let conversationId: String; let seq: Int; let ttl: Int? }
 
     func wait(_ id: String, send: @escaping @Sendable () async throws -> Void) async throws -> Reply {
         try await withCheckedThrowingContinuation { continuation in
@@ -65,6 +65,7 @@ struct ServerFrame: Decodable {
     let client_msg_id: String?
     let conversation_id: String?
     let seq: Int?
+    let ttl: Int?
     let code: String?
 }
 

@@ -205,11 +205,12 @@ pub(super) async fn store(
         MessageKind::Application => "application",
         MessageKind::Receipt => "receipt",
     };
-    let created_at: String = sqlx::query_scalar(
+    let (created_at, ttl): (String, Option<i32>) = sqlx::query_as(
         r#"INSERT INTO messages
-               (conversation_id, seq, sender_id, client_msg_id, kind, epoch, ciphertext, sender_device_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           RETURNING to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')"#,
+               (conversation_id, seq, sender_id, client_msg_id, kind, epoch, ciphertext, sender_device_id, ttl)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+                   CASE WHEN $5 = 'application' THEN (SELECT ttl FROM conversations WHERE id = $1) END)
+           RETURNING to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), ttl"#,
     )
     .bind(conversation)
     .bind(seq)
@@ -232,6 +233,7 @@ pub(super) async fn store(
         epoch: msg.epoch,
         ciphertext: msg.ciphertext,
         created_at,
+        ttl,
     };
     Ok((conversation, seq, Some(message)))
 }

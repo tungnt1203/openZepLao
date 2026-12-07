@@ -189,6 +189,10 @@ extension Session {
                     epoch: item.epoch, ciphertext: item.ciphertext))
                 if let line {
                     data.chats[item.peerId]?.lines[line].seq = reply.seq
+                    if let ttl = reply.ttl {
+                        let sent = data.chats[item.peerId]?.lines[line].date ?? Date()
+                        data.chats[item.peerId]?.lines[line].expiresAt = sent.addingTimeInterval(Double(ttl))
+                    }
                 } else if let content = item.content {
                     let decoded = Content(decoding: content)
                     let file = recalledFile(decoded, peerId: item.peerId)

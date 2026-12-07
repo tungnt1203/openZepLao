@@ -43,6 +43,7 @@ struct InfoPanel: View {
                     if chat?.safetyNumber != nil { row("checkmark.shield", "Mã an toàn", openNumber) }
                 }
                 row("photo.on.rectangle", "Ảnh & file", openMedia)
+                if let chat, chat.conversationId != nil, chat.left != true { timerPicker(chat) }
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(76)), count: 3)) {
                     ForEach(Array(photos)) { line in
                         if let file = line.file { Thumbnail(model: model, file: file, size: 76, open: openMedia) }
@@ -68,6 +69,24 @@ struct InfoPanel: View {
         }
         .frame(width: 270)
         .background(Theme.panel)
+    }
+
+    /// Trong nhóm chỉ trưởng và phó nhóm đổi được.
+    private func timerPicker(_ chat: Chat) -> some View {
+        let allowed = chat.isGroup ? model.session.flatMap { chat.member($0.me.id) }?.manages == true : !chat.pending
+        return VStack(alignment: .leading, spacing: 3) {
+            Picker(selection: Binding(get: { chat.timer }, set: { seconds in
+                model.perform { try await model.session?.setTimer(seconds, peerId: chat.id) }
+            })) {
+                Text(Chat.timerName(nil)).tag(Int?.none)
+                ForEach(Chat.timers, id: \.self) { Text(Chat.timerName($0)).tag(Int?.some($0)) }
+            } label: {
+                Label("Tin tự xoá", systemImage: "timer")
+            }
+            .disabled(!allowed)
+            Text("Chỉ áp dụng cho tin gửi sau khi bật.").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 12).padding(.bottom, 8)
     }
 
     private func danger(

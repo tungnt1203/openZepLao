@@ -64,7 +64,8 @@ pub(crate) async fn upload(
         return Err(ApiError(StatusCode::PAYLOAD_TOO_LARGE, "quota_exceeded"));
     }
     let id = Uuid::new_v4();
-    sqlx::query("INSERT INTO files (id, conversation_id, uploader_id, size) VALUES ($1, $2, $3, $4)")
+    sqlx::query("INSERT INTO files (id, conversation_id, uploader_id, size, expires_at)
+         VALUES ($1, $2, $3, $4, (SELECT now() + make_interval(secs => ttl) FROM conversations WHERE id = $2))")
         .bind(id)
         .bind(conversation)
         .bind(session.user_id)

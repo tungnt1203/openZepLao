@@ -17,9 +17,10 @@ pub(crate) async fn list(
     State(app): State<App>,
     session: Session,
 ) -> Result<Json<Vec<Conversation>>, ApiError> {
-    let rows: Vec<(Uuid, Uuid, String, i64, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, Uuid, String, i64, bool, Option<i32>, Option<Uuid>)> = sqlx::query_as(
         "SELECT c.id, u.id, u.display_name, c.last_seq,
-                NOT CASE WHEN c.user_low = $1 THEN c.low_accepted ELSE c.high_accepted END
+                NOT CASE WHEN c.user_low = $1 THEN c.low_accepted ELSE c.high_accepted END,
+                c.ttl, c.ttl_by
          FROM conversations c
          JOIN users u ON u.id = CASE WHEN c.user_low = $1 THEN c.user_high ELSE c.user_low END
          WHERE c.user_low = $1 OR c.user_high = $1
@@ -39,7 +40,9 @@ pub(crate) async fn list(
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(id, peer, display_name, last_seq, pending)| Conversation {
+            .map(|(id, peer, display_name, last_seq, pending, ttl, ttl_by)| Conversation {
+                ttl,
+                ttl_by,
                 id,
                 peer: User { id: peer, display_name },
                 last_seq,
@@ -133,7 +136,7 @@ pub(crate) struct Page {
     limit: Option<i64>,
 }
 
-type MessageRow = (i64, Uuid, Option<Uuid>, Uuid, String, i64, Vec<u8>, String);
+type MessageRow = (i64, Uuid, Option<Uuid>, Uuid, String, i64, Vec<u8>, String, Option<i32>);
 
 /// `after`: các tin cũ nhất sau mốc. Ngược lại: các tin mới nhất trước `before`.
 /// Kết quả luôn xếp theo `seq` tăng dần.
@@ -146,9 +149,10 @@ pub(crate) async fn history(
     let joined = readable_after(&app, id, session.user_id).await?;
     let rows: Vec<MessageRow> = sqlx::query_as(
         r#"SELECT seq, sender_id, sender_device_id, client_msg_id, kind, epoch, ciphertext,
-                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), ttl
            FROM messages
            WHERE conversation_id = $1 AND seq > $5
+             AND (ttl IS NULL OR created_at + make_interval(secs => ttl) > now())
              AND ($2::bigint IS NULL OR seq > $2) AND ($3::bigint IS NULL OR seq < $3)
            ORDER BY CASE WHEN $2::bigint IS NULL THEN -seq ELSE seq END
            LIMIT $4"#,
@@ -162,7 +166,8 @@ pub(crate) async fn history(
     .await?;
     let mut messages: Vec<Message> = rows
         .into_iter()
-        .map(|(seq, sender_id, sender_device_id, client_msg_id, kind, epoch, ciphertext, created_at)| Message {
+        .map(|(seq, sender_id, sender_device_id, client_msg_id, kind, epoch, ciphertext, created_at, ttl)| Message {
+            ttl,
             conversation_id: id,
             seq,
             sender_id,

@@ -10,6 +10,10 @@ use crate::{auth, hub, limit::Limiter};
 pub(crate) struct App {
     pub(crate) db: PgPool,
     pub(crate) login_failures: Arc<Limiter>,
+    /// Theo số điện thoại, nới hơn theo IP để người khác khó khoá tài khoản của mình.
+    pub(crate) account_failures: Arc<Limiter>,
+    /// Có reverse proxy đứng trước và ghi `X-Forwarded-For`.
+    pub(crate) behind_proxy: bool,
     pub(crate) registrations: Arc<Limiter>,
     pub(crate) searches: Arc<Limiter>,
     pub(crate) claims: Arc<Limiter>,
@@ -38,6 +42,8 @@ impl App {
         App {
             db,
             login_failures: Arc::new(Limiter::new(5, Duration::from_secs(15 * 60))),
+            account_failures: Arc::new(Limiter::new(20, Duration::from_secs(15 * 60))),
+            behind_proxy: std::env::var("OPENZEL_BEHIND_PROXY").is_ok_and(|v| v == "1"),
             registrations: Arc::new(Limiter::new(10, Duration::from_secs(60 * 60))),
             searches: Arc::new(Limiter::new(30, Duration::from_secs(60 * 60))),
             claims: Arc::new(Limiter::new(120, Duration::from_secs(60 * 60))),

@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 
 use axum::{
     extract::{ConnectInfo, FromRequestParts, State},
-    http::{header::AUTHORIZATION, request::Parts, Extensions, StatusCode},
+    http::{header::AUTHORIZATION, request::Parts, Extensions, HeaderMap, StatusCode},
     Json,
 };
 use openzel_protocol::{LoginRequest, LoginResponse, PasswordChange, RegisterRequest, User};
@@ -21,7 +21,15 @@ mod password;
 pub(crate) use password::hash_blocking;
 use password::{hash_password, valid_password, verify_password};
 
-fn client_ip(extensions: &Extensions) -> String {
+/// Địa chỉ người gọi. Sau reverse proxy thì lấy mục cuối của `X-Forwarded-For`, là mục
+/// proxy ghi thêm; các mục trước do client tự khai nên không tin.
+fn client_ip(app: &App, headers: &HeaderMap, extensions: &Extensions) -> String {
+    if app.behind_proxy {
+        let forwarded = headers.get_all("x-forwarded-for").iter().next_back();
+        if let Some(ip) = forwarded.and_then(|v| v.to_str().ok()).and_then(|v| v.rsplit(',').next()) {
+            return ip.trim().to_string();
+        }
+    }
     extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map_or_else(|| "unknown".into(), |c| c.0.ip().to_string())
@@ -64,10 +72,11 @@ impl FromRequestParts<App> for Session {
 
 pub(crate) async fn register(
     State(app): State<App>,
+    headers: HeaderMap,
     extensions: Extensions,
     Json(req): Json<RegisterRequest>,
 ) -> Result<(StatusCode, Json<User>), ApiError> {
-    if !app.registrations.take(&client_ip(&extensions)) {
+    if !app.registrations.take(&client_ip(&app, &headers, &extensions)) {
         return Err(TOO_MANY);
     }
     let phone = phone::normalize(&req.phone).ok_or(invalid("invalid_phone"))?;
@@ -98,17 +107,23 @@ pub(crate) async fn register(
 
 pub(crate) async fn login(
     State(app): State<App>,
+    headers: HeaderMap,
     extensions: Extensions,
     Json(req): Json<LoginRequest>,
 ) -> Result<Json<LoginResponse>, ApiError> {
-    let ip = client_ip(&extensions);
+    let ip = client_ip(&app, &headers, &extensions);
     if !app.login_failures.take(&ip) {
         return Err(TOO_MANY);
     }
     if !valid_password(&req.password) {
         return Err(BAD_LOGIN);
     }
-    let found: Option<(Uuid, String, String)> = match phone::normalize(&req.phone) {
+    // Giới hạn theo cả số điện thoại, kể cả số chưa đăng ký để không lộ số nào có thật.
+    let normalized = phone::normalize(&req.phone);
+    if normalized.as_deref().is_some_and(|phone| !app.account_failures.take(phone)) {
+        return Err(TOO_MANY);
+    }
+    let found: Option<(Uuid, String, String)> = match &normalized {
         Some(phone) => {
             sqlx::query_as("SELECT id, display_name, password_hash FROM users WHERE phone = $1")
                 .bind(phone)
@@ -121,6 +136,9 @@ pub(crate) async fn login(
     let matches = verify_password(req.password, hash).await?;
     let (id, display_name, _) = found.filter(|_| matches).ok_or(BAD_LOGIN)?;
     app.login_failures.refund(&ip);
+    if let Some(phone) = &normalized {
+        app.account_failures.refund(phone);
+    }
 
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|_| INTERNAL)?;

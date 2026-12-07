@@ -28,6 +28,7 @@ func postFlow(_ world: World) async throws {
 
     try await a.createPost("khoanh khac", images: [], moment: true)
     check(try await b.posts(moment: true).map(\.text) == ["khoanh khac"], "ban be thay khoanh khac")
+    check(try await b.posts(moment: true)[0].moment, "danh dau la khoanh khac")
     check(try await b.posts().map(\.text) == ["bai dau tien"], "khoanh khac khong vao nhat ky")
     // Tra loi binh luan: mot cap, nguoi duoc tra loi duoc bao.
     try await a.comment("cam on", postId: postId, replyTo: said[0].id)
@@ -47,6 +48,30 @@ func postFlow(_ world: World) async throws {
     check((try? await b.comments(postId)) == nil, "khong doc duoc binh luan bai rieng")
     check(try await b.activity().isEmpty, "bai rieng khong con trong thong bao")
     check(try await a.posts().first?.private == true, "chu bai van thay")
+
+    // Cam xuc.
+    try await a.editPost(postId, text: "bai da sua", onlyMe: false)
+    try await b.react("😂", postId: postId)
+    let funny = try await b.post(postId)
+    check(funny.likes == 1 && funny.reaction == "😂" && funny.reactions == ["😂"], "doi cam xuc khong tinh them")
+    check((try? await b.react("x", postId: postId)) == nil, "chi nhan cam xuc co san")
+
+    // Gan the.
+    try await a.createPost("di choi", images: [], tags: [b.me.id])
+    let outing = try await b.posts()[0]
+    check(outing.tags.map(\.id) == [b.me.id], "thay nguoi duoc gan the")
+    check(try await b.activity().contains { $0.tag && $0.post_id == outing.id }, "nguoi duoc gan the duoc bao")
+    check((try? await a.createPost("x", images: [], onlyMe: true, tags: [b.me.id])) == nil, "bai rieng khong gan the")
+
+    // Chia se.
+    try await b.createPost("", images: [], sharing: postId)
+    let share = try await a.posts(author: b.me.id)[0]
+    check(share.shared && share.original?.id == postId, "chia se kem bai goc")
+    try await a.editPost(postId, text: "bai da sua", onlyMe: true)
+    check(try await b.post(share.id).original == nil, "bai goc rieng tu thi khong lo noi dung")
+    check((try? await b.createPost("", images: [], sharing: postId)) == nil, "khong chia se duoc bai khong xem duoc")
+    try await b.deletePost(share.id)
+    try await a.deletePost(outing.id)
 
     try await a.deletePost(postId)
     check(try await b.posts().isEmpty, "xoa bai")

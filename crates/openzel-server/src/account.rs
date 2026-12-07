@@ -55,6 +55,7 @@ pub(crate) async fn remove(
         "DELETE FROM files WHERE uploader_id = $1",
         "DELETE FROM posts WHERE author_id = $1",
         "DELETE FROM post_likes WHERE user_id = $1",
+        "DELETE FROM post_tags WHERE user_id = $1",
         "DELETE FROM post_comments WHERE author_id = $1",
         "DELETE FROM friendships WHERE user_low = $1 OR user_high = $1",
         "DELETE FROM blocks WHERE blocker_id = $1 OR blocked_id = $1",

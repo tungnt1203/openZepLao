@@ -180,3 +180,30 @@ async fn password_change_signs_out_other_sessions() {
     assert_eq!(login(&app, &phone, "mat-khau-tot").await.0, 401);
     assert_eq!(login(&app, &phone, "mat-khau-moi").await.0, 200);
 }
+
+#[tokio::test]
+async fn suggests_friends_of_friends_only() {
+    let (app, _) = common::app().await;
+    let mut people = vec![];
+    for _ in 0..3 {
+        let phone = common::new_phone();
+        let (_, user) = common::register(&app, &phone).await;
+        let (_, session) = common::login(&app, &phone, "mat-khau-tot").await;
+        people.push((user["id"].as_str().unwrap().to_string(), session["token"].as_str().unwrap().to_string()));
+    }
+    // 0 - 1 - 2 là chuỗi bạn bè.
+    for (from, to) in [(0, 1), (1, 0), (1, 2), (2, 1)] {
+        let uri = format!("/v1/friends/{}", people[to].0);
+        common::call(&app, "POST", &uri, Some(&people[from].1), serde_json::Value::Null).await;
+    }
+    let ask = |token: String| {
+        let app = app.clone();
+        async move { common::call(&app, "GET", "/v1/suggestions", Some(&token), serde_json::Value::Null).await.1 }
+    };
+    let found = ask(people[0].1.clone()).await;
+    assert_eq!(found.as_array().unwrap().len(), 1);
+    assert_eq!((found[0]["id"].as_str(), found[0]["mutual"].as_i64()), (Some(people[2].0.as_str()), Some(1)));
+    let uri = format!("/v1/blocks/{}", people[0].0);
+    common::call(&app, "PUT", &uri, Some(&people[2].1), serde_json::Value::Null).await;
+    assert!(ask(people[0].1.clone()).await.as_array().unwrap().is_empty());
+}

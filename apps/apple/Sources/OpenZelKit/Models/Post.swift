@@ -13,6 +13,23 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     public var comments: Int
     public let `private`: Bool
     public let edited: Bool
+    public let moment: Bool
+    public let tags: [User]
+    /// Cảm xúc mình đã thả.
+    public var reaction: String?
+    public let reactions: [String]
+    public let shared: Bool
+    /// `nil` khi bài gốc đã xoá hoặc mình không được xem.
+    public let original: Original?
+    public static let emojis = ["❤️", "👍", "😂", "😮", "😢", "😡"]
+
+    public struct Original: Codable, Hashable, Sendable {
+        public let id: String
+        public let author_id: String
+        public let author_name: String
+        public let text: String
+        public let image_count: Int
+    }
     public var date: Date? { serverDate(created_at) }
 }
 
@@ -36,10 +53,18 @@ public struct Activity: Codable, Hashable, Sendable {
     public let comment: String?
     public let post_text: String
     public let reply: Bool
+    public let tag: Bool
+    public let emoji: String?
     public let created_at: String
     public var unread: Bool
 }
 
 public enum ReportReason: String, CaseIterable, Sendable {
     case spam, harassment, inappropriate, other
+}
+
+public struct Suggestion: Codable, Identifiable, Hashable, Sendable {
+    public let id: String
+    public let display_name: String
+    public let mutual: Int
 }

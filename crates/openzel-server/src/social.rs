@@ -5,7 +5,7 @@ use axum::{
     http::StatusCode,
     Json,
 };
-use openzel_protocol::{FriendList, FriendResponse, FriendStatus, User};
+use openzel_protocol::{FriendList, FriendResponse, FriendStatus, Suggestion, User};
 use sqlx::{PgConnection, Postgres, Transaction};
 use serde::Deserialize;
 use uuid::Uuid;
@@ -236,4 +236,33 @@ pub(crate) async fn find_user(
             .await?;
     let (id, display_name) = found.ok_or(ApiError(StatusCode::NOT_FOUND, "not_found"))?;
     Ok(Json(User { id, display_name }))
+}
+
+/// Bạn của bạn mà mình chưa có quan hệ gì, nhiều bạn chung trước.
+pub(crate) async fn suggestions(
+    State(app): State<App>,
+    session: Session,
+) -> Result<Json<Vec<Suggestion>>, ApiError> {
+    let rows: Vec<(Uuid, String, i64)> = sqlx::query_as(
+        "WITH mine AS (
+             SELECT CASE WHEN user_low = $1 THEN user_high ELSE user_low END AS id
+             FROM friendships WHERE status = 'accepted' AND (user_low = $1 OR user_high = $1)
+         )
+         SELECT u.id, u.display_name, count(*)
+         FROM mine
+         JOIN friendships f ON f.status = 'accepted' AND (f.user_low = mine.id OR f.user_high = mine.id)
+         JOIN users u ON u.id = CASE WHEN f.user_low = mine.id THEN f.user_high ELSE f.user_low END
+         WHERE u.id <> $1 AND u.deleted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM friendships x
+               WHERE x.user_low = LEAST($1::uuid, u.id) AND x.user_high = GREATEST($1::uuid, u.id))
+           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = u.id)
+               OR (b.blocker_id = u.id AND b.blocked_id = $1))
+         GROUP BY u.id, u.display_name
+         ORDER BY count(*) DESC, u.display_name, u.id
+         LIMIT 10",
+    )
+    .bind(session.user_id)
+    .fetch_all(&app.db)
+    .await?;
+    Ok(Json(rows.into_iter().map(|(id, display_name, mutual)| Suggestion { id, display_name, mutual }).collect()))
 }

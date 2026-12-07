@@ -10,6 +10,7 @@ struct NewPostSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
     @State private var onlyMe = false
+    @State private var tagged: Set<String> = []
     @State private var photos: [Photo] = []
     @State private var picking = false
     @State private var sending = false
@@ -28,6 +29,7 @@ struct NewPostSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(moment ? "Khoảnh khắc 24 giờ" : "Đăng bài").font(.headline)
             AudiencePicker(onlyMe: $onlyMe)
+            if !onlyMe && !model.friends.friends.isEmpty { tagMenu }
             Text("Không mã hoá đầu cuối.").font(.caption).foregroundStyle(.secondary)
             TextField(moment ? "Vài chữ…" : "Bạn đang nghĩ gì?", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
@@ -71,6 +73,19 @@ struct NewPostSheet: View {
             add(urls)
             return true
         }
+    }
+
+    private var tagMenu: some View {
+        Menu(tagged.isEmpty ? "Gắn thẻ bạn bè" : "Đã gắn thẻ \(tagged.count) người") {
+            ForEach(model.friends.friends) { friend in
+                Toggle(friend.display_name, isOn: Binding(
+                    get: { tagged.contains(friend.id) },
+                    set: { on in
+                        if !on { tagged.remove(friend.id) } else if tagged.count < 20 { tagged.insert(friend.id) }
+                    }))
+            }
+        }
+        .fixedSize()
     }
 
     private func thumbnail(_ photo: Photo) -> some View {
@@ -117,7 +132,8 @@ struct NewPostSheet: View {
         problem = nil
         model.perform {
             defer { sending = false }
-            try await model.session?.createPost(text, images: photos.map(\.data), moment: moment, onlyMe: onlyMe)
+            try await model.session?.createPost(text, images: photos.map(\.data), moment: moment, onlyMe: onlyMe,
+                tags: onlyMe ? [] : Array(tagged))
             posted()
             dismiss()
         }
@@ -177,7 +193,50 @@ struct EditPostSheet: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(sending || (post.image_count == 0 && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                .disabled(sending || (post.image_count == 0 && !post.shared && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
+
+/// Chia sẻ lại một bài, kèm vài chữ nếu muốn.
+struct SharePostSheet: View {
+    let model: AppModel
+    let post: Post
+    let shared: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var onlyMe = false
+    @State private var sending = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Chia sẻ bài").font(.headline)
+            AudiencePicker(onlyMe: $onlyMe)
+            TextField("Viết gì đó (không bắt buộc)", text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(3...8)
+                .padding(10)
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+            Text("Chỉ người vốn xem được bài gốc mới thấy nội dung của nó.")
+                .font(.caption).foregroundStyle(.secondary)
+            if let error = model.error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Huỷ") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Chia sẻ") {
+                    sending = true
+                    model.perform {
+                        defer { sending = false }
+                        try await model.session?.createPost(text, images: [], onlyMe: onlyMe, sharing: post.id)
+                        shared()
+                        dismiss()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(sending)
             }
         }
         .padding(20)

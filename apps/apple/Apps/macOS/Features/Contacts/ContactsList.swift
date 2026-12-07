@@ -6,6 +6,7 @@ struct ContactsList: View {
     let model: AppModel
     let query: String
     let addFriend: () -> Void
+    @State private var suggested: [Suggestion] = []
 
     private func openCloud() {
         model.perform {
@@ -51,6 +52,7 @@ struct ContactsList: View {
                 ForEach(group.users) { row($0) }
             }
         }
+        if query.isEmpty { suggestionList }
         if !outgoing.isEmpty {
             header("Đã gửi lời mời")
             ForEach(outgoing) { user in
@@ -66,6 +68,28 @@ struct ContactsList: View {
             Text(query.isEmpty ? "Chưa có ai trong danh bạ." : "Không tìm thấy")
                 .foregroundStyle(.secondary)
                 .padding()
+        }
+    }
+
+    private var suggestionList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !suggested.isEmpty { header("Có thể bạn quen") }
+            ForEach(suggested) { person in
+                HStack(spacing: 10) {
+                    Avatar(user: User(id: person.id, display_name: person.display_name), size: 40)
+                    VStack(alignment: .leading) {
+                        Text(person.display_name).lineLimit(1)
+                        Text("\(person.mutual) bạn chung").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Kết bạn") { model.update { try await $0.addFriend(person.id) } }.controlSize(.small)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 4)
+            }
+        }
+        // Tải lại khi bạn bè hoặc lời mời đổi.
+        .task(id: model.friends.friends.count + model.friends.outgoing.count) {
+            suggested = (try? await model.session?.suggestions()) ?? []
         }
     }
 

@@ -143,6 +143,8 @@ extension Session {
                 if !own {
                     let unread = data.chats[peerId]?.unread ?? 0
                     data.chats[peerId]?.unread = unread + 1
+                    // Có tin mới thì hội thoại quay lại danh sách, trừ khi đã tắt thông báo.
+                    if data.chats[peerId]?.muted != true { data.chats[peerId]?.archived = nil }
                 }
             } else {
                 notice(peerId, unreadableNotice, seq: message.seq)

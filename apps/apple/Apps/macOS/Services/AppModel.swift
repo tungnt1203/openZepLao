@@ -21,6 +21,8 @@ final class AppModel {
     /// Máy khác của mình đang xin lịch sử.
     var historyOffer: HistoryOffer?
     var selected: User?
+    /// Tin cần cuộn tới khi khung chat mở ra, từ kết quả tìm kiếm.
+    var jumpTo: (peerId: String, lineId: String)?
     var error: String?
     var profiles: [String: Profile] = [:]
     var avatars: [String: NSImage] = [:]

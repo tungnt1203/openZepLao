@@ -77,6 +77,8 @@ public struct Chat: Codable, Identifiable, Hashable {
     /// Ghim và tắt thông báo chỉ áp dụng trên máy này.
     public var pinned: Bool?
     public var muted: Bool?
+    /// Cất khỏi danh sách chính, chỉ trên máy này.
+    public var archived: Bool?
     /// Chữ đang gõ dở và nhãn phân loại, chỉ trên máy này.
     public var draft: String?
     public var label: String?
@@ -93,6 +95,16 @@ public struct Chat: Codable, Identifiable, Hashable {
     /// Các dòng chứa `query`, không phân biệt hoa thường và dấu tiếng Việt.
     public func matches(_ query: String) -> [ChatLine] {
         lines.filter { $0.kind != .notice && Chat.contains($0.text, query) }
+    }
+
+    /// Tin khớp `query` trong mọi hội thoại, mới trước. Tin đã thu hồi không tính.
+    public static func search(_ chats: [Chat], _ query: String, limit: Int = 50) -> [(chat: Chat, line: ChatLine)] {
+        guard !query.isEmpty else { return [] }
+        return Array(chats.flatMap { chat in
+            chat.matches(query).filter { $0.recalled != true }.map { (chat: chat, line: $0) }
+        }
+        .sorted { ($0.line.date ?? .distantPast) > ($1.line.date ?? .distantPast) }
+        .prefix(limit))
     }
 
     public static func contains(_ text: String, _ query: String) -> Bool {

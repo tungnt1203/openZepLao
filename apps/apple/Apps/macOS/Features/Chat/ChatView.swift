@@ -112,6 +112,13 @@ struct ChatView: View {
             }
             .defaultScrollAnchor(.bottom)
             .background(Theme.canvas)
+            .task(id: model.jumpTo?.lineId) {
+                guard let target = model.jumpTo, target.peerId == peer.id else { return }
+                // Chờ khung dựng xong, kẻo bị neo đáy ghi đè.
+                try? await Task.sleep(for: .milliseconds(150))
+                if let line = chat?.lines.first(where: { $0.id == target.lineId }) { jump(to: line, proxy) }
+                model.jumpTo = nil
+            }
             }
             if !suggestions.isEmpty {
                 ScrollView(.horizontal) {

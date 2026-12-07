@@ -12,6 +12,15 @@ pub struct NewPost {
     /// Khoảnh khắc: tự ẩn sau 24 giờ.
     #[serde(default)]
     pub moment: bool,
+    /// Chỉ mình người đăng xem được.
+    #[serde(default)]
+    pub private: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct EditPost {
+    pub text: String,
+    pub private: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -31,11 +40,16 @@ pub struct Post {
     pub likes: i64,
     pub liked: bool,
     pub comments: i64,
+    pub private: bool,
+    pub edited: bool,
 }
 
 #[derive(Serialize, Deserialize)]
 pub struct NewComment {
     pub text: String,
+    /// Trả lời bình luận này.
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -45,9 +59,11 @@ pub struct Comment {
     pub author_name: String,
     pub text: String,
     pub created_at: String,
+    /// Bình luận gốc, nếu đây là câu trả lời.
+    pub parent_id: Option<Uuid>,
 }
 
-/// Một lượt thích hoặc bình luận của người khác vào bài của mình.
+/// Lượt thích, bình luận vào bài của mình, hoặc câu trả lời bình luận của mình.
 #[derive(Serialize, Deserialize)]
 pub struct Activity {
     pub post_id: Uuid,
@@ -56,6 +72,8 @@ pub struct Activity {
     /// Nội dung bình luận; `None` là lượt thích.
     pub comment: Option<String>,
     pub post_text: String,
+    /// Trả lời bình luận của mình.
+    pub reply: bool,
     pub created_at: String,
     pub unread: bool,
 }

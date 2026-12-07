@@ -160,14 +160,14 @@ struct ActivityList: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if model.activity.isEmpty {
-                    Text("Chưa có ai thích hay bình luận").foregroundStyle(.secondary).padding(20)
+                    Text("Chưa có thông báo nào").foregroundStyle(.secondary).padding(20)
                 }
                 ForEach(model.activity, id: \.self) { item in
                     Button { open(item) } label: {
                         HStack(alignment: .top, spacing: 10) {
                             Avatar(user: User(id: item.user_id, display_name: item.user_name), size: 32)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(Text(item.user_name).bold()) \(item.comment.map { "bình luận: \($0)" } ?? "thích bài của bạn")")
+                                Text("\(Text(item.user_name).bold()) \(item.comment.map { "\(item.reply ? "trả lời bạn" : "bình luận"): \($0)" } ?? "thích bài của bạn")")
                                     .lineLimit(2)
                                 if !item.post_text.isEmpty {
                                     Text(item.post_text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -195,6 +195,8 @@ struct PostCard: View {
     @State private var post: Post
     @State private var comments: [Comment]?
     @State private var draft = ""
+    @State private var replyingTo: Comment?
+    @State private var editing = false
 
     init(model: AppModel, post: Post, changed: @escaping () -> Void) {
         self.model = model
@@ -215,11 +217,13 @@ struct PostCard: View {
                     }
                     .buttonStyle(.plain).fontWeight(.bold).help("Xem Nhật ký của người này")
                     if let date = post.date {
-                        Text("\(Timeline.dayLabel(date)) \(Timeline.time(date))").font(.caption).foregroundStyle(.secondary)
+                        Text("\(Timeline.dayLabel(date)) \(Timeline.time(date))\(post.edited ? " · đã sửa" : "")\(post.private ? " · chỉ mình tôi" : "")")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
                 if mine {
+                    IconButton(icon: "pencil", title: "Sửa bài") { editing = true }
                     IconButton(icon: "trash", title: "Xoá bài") {
                         guard confirmed("Xoá bài này?", "Ảnh, lượt thích và bình luận cũng bị xoá.", action: "Xoá")
                         else { return }
@@ -246,14 +250,23 @@ struct PostCard: View {
             .buttonStyle(.plain)
             if let comments {
                 Divider()
-                ForEach(comments) { comment in
+                ForEach(threaded(comments)) { comment in
                     HStack(alignment: .top) {
                         Text("\(Text(comment.author_name).bold())  \(comment.text)").textSelection(.enabled)
                         Spacer()
+                        Button("Trả lời") { replyingTo = comment }
+                            .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
                         if mine || comment.author_id == model.session?.me.id {
                             Button { remove(comment) } label: { Image(systemName: "xmark") }
                                 .buttonStyle(.plain).foregroundStyle(.secondary).help("Xoá bình luận")
                         }
+                    }
+                    .padding(.leading, comment.parent_id == nil ? 0 : 28)
+                }
+                if let replyingTo {
+                    HStack {
+                        Text("Đang trả lời \(replyingTo.author_name)").font(.caption).foregroundStyle(.secondary)
+                        Button("Huỷ") { self.replyingTo = nil }.buttonStyle(.plain).font(.caption)
                     }
                 }
                 TextField("Viết bình luận rồi Enter", text: $draft)
@@ -264,6 +277,21 @@ struct PostCard: View {
         .padding(14)
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
         .onChange(of: source) { post = source }
+        .sheet(isPresented: $editing) {
+            EditPostSheet(model: model, post: post) {
+                model.perform {
+                    if let fresh = try await model.session?.post(post.id) { post = fresh }
+                }
+            }
+        }
+    }
+
+    /// Câu trả lời đứng ngay sau bình luận gốc. Không thấy gốc (bị chặn) thì giữ nguyên chỗ.
+    private func threaded(_ comments: [Comment]) -> [Comment] {
+        let shown = Set(comments.map(\.id))
+        let replies = Dictionary(grouping: comments.filter { $0.parent_id.map(shown.contains) == true }) { $0.parent_id! }
+        return comments.filter { $0.parent_id.map(shown.contains) != true }
+            .flatMap { [$0] + (replies[$0.id] ?? []) }
     }
 
     private func toggleLike() {
@@ -286,8 +314,9 @@ struct PostCard: View {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         model.perform {
-            try await model.session?.comment(text, postId: post.id)
+            try await model.session?.comment(text, postId: post.id, replyTo: replyingTo?.id)
             draft = ""
+            replyingTo = nil
             loadComments()
         }
     }

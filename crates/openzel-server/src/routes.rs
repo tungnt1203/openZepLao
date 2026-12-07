@@ -40,7 +40,7 @@ pub fn router(db: PgPool) -> Router {
         .route("/v1/privacy", put(profile::privacy))
         .route("/v1/password", put(auth::change_password))
         .route("/v1/posts/activity", get(posts::activity).put(posts::seen))
-        .route("/v1/posts/{id}", get(posts::one).delete(posts::remove))
+        .route("/v1/posts/{id}", get(posts::one).put(posts::edit).delete(posts::remove))
         .route("/v1/posts/{id}/images/{position}", get(posts::image))
         .route("/v1/posts/{id}/like", put(posts::like).delete(posts::unlike))
         .route("/v1/posts/{id}/comments", get(posts::comments).post(posts::comment))

@@ -18,24 +18,60 @@ extension Session {
         guard !contents.isEmpty, contents.count <= maxFileSize else { throw APIError("file_too_large") }
         let clean = try Files.stripMetadata(contents)
         guard clean.count <= maxFileSize else { throw APIError("file_too_large") }
-        // Có nhóm trước thì server mới có hội thoại để gắn file vào.
-        try await queue.run { [self] in
-            if data.chats[peer.id] == nil { data.chats[peer.id] = Chat(peer: peer) }
-            try await ensureGroup(peer.id)
-        }
-        // Tải lên ngoài hàng đợi để không chặn tin đến.
         let sealed = try Files.seal(clean)
-        struct Uploaded: Decodable { let id: String }
-        let reply = try await api.raw("POST", "/v1/files?to=\(peer.id)", body: sealed.ciphertext)
-        let id = try JSONDecoder().decode(Uploaded.self, from: reply).id
-        try sealed.ciphertext.write(to: cachePath(id), options: .atomic)
-        let file = FileRef(
-            id: id, key: sealed.key, sha256: Data(SHA256.hash(data: sealed.ciphertext)),
-            name: String((name as NSString).lastPathComponent.prefix(200)), size: clean.count)
+        // Id tạm trên máy; tải lên xong thì đổi sang id của server.
+        let local = newId()
+        try sealed.ciphertext.write(to: cachePath(local), options: .atomic)
+        func reference(_ id: String) -> FileRef {
+            FileRef(
+                id: id, key: sealed.key, sha256: Data(SHA256.hash(data: sealed.ciphertext)),
+                name: String((name as NSString).lastPathComponent.prefix(200)), size: clean.count)
+        }
+        let id: String
+        do {
+            // Có nhóm trước thì server mới có hội thoại để gắn file vào.
+            try await queue.run { [self] in
+                if data.chats[peer.id] == nil { data.chats[peer.id] = Chat(peer: peer) }
+                try await ensureGroup(peer.id)
+            }
+            // Tải lên ngoài hàng đợi để không chặn tin đến.
+            struct Uploaded: Decodable { let id: String }
+            let reply = try await api.raw("POST", "/v1/files?to=\(peer.id)", body: sealed.ciphertext)
+            id = try JSONDecoder().decode(Uploaded.self, from: reply).id
+            try FileManager.default.moveItem(at: cachePath(local), to: cachePath(id))
+        } catch {
+            // Giữ file trong khung chat để gửi lại, không bắt người dùng chọn lại.
+            try await queue.run { [self] in try keepFailed(.file(reference(local)), peer: peer, error) }
+            throw error
+        }
         try await queue.run { [self] in
-            try await ensureGroup(peer.id)
-            try enqueue(.file(file), peerId: peer.id, id: newId())
+            try await ensureGroupOrKeep(.file(reference(id)), peer: peer)
+            try enqueue(.file(reference(id)), peerId: peer.id, id: newId())
             try await flush()
+        }
+    }
+
+    /// Gửi lại một tin lỗi. Vẫn lỗi thì tin lại nằm trong khung chat.
+    public func resend(_ lineId: String, peer: User) async throws {
+        let found = try await queue.run { [self] in
+            data.chats[peer.id]?.lines.first { $0.id == lineId && $0.failed != nil }
+        }
+        guard let line = found, line.poll == nil else { return }
+        if let file = line.file {
+            // Đọc được nội dung rồi mới bỏ dòng cũ.
+            let contents = try await fileData(file)
+            try await deleteLine(lineId, peerId: peer.id)
+            try await sendFile(contents, name: file.name, to: peer)
+            return
+        }
+        let quoted = try await queue.run { [self] in
+            line.reply.flatMap { quote in data.chats[peer.id]?.lines.first { $0.id == quote.id } }
+        }
+        try await deleteLine(lineId, peerId: peer.id)
+        if line.sticker == true {
+            try await sendSticker(line.text, to: peer)
+        } else {
+            try await send(line.text, to: peer, replyingTo: quoted, preview: line.preview)
         }
     }
 
@@ -106,10 +142,37 @@ extension Session {
     func send(_ content: Content, to peer: User) async throws {
         try await queue.run { [self] in
             if data.chats[peer.id] == nil { data.chats[peer.id] = Chat(peer: peer) }
-            try await ensureGroup(peer.id)
+            try await ensureGroupOrKeep(content, peer: peer)
             try enqueue(content, peerId: peer.id, id: newId())
             try await flush()
         }
+    }
+
+    /// Chưa vào được nhóm thì chưa mã hoá được: giữ nội dung thành tin lỗi rồi mới báo lỗi.
+    func ensureGroupOrKeep(_ content: Content, peer: User) async throws {
+        do {
+            try await ensureGroup(peer.id)
+        } catch {
+            try keepFailed(content, peer: peer, error)
+            throw error
+        }
+    }
+
+    /// Cảm xúc, thu hồi… không có dòng riêng nên không giữ.
+    func keepFailed(_ content: Content, peer: User, _ error: Error) throws {
+        if content.isControl { return }
+        if data.chats[peer.id] == nil { data.chats[peer.id] = Chat(peer: peer) }
+        var line = ownLine(content, peerId: peer.id, id: newId())
+        line.failed = (error as? APIError)?.code ?? "not_sent"
+        data.chats[peer.id]?.lines.append(line)
+        try save()
+    }
+
+    private func ownLine(_ content: Content, peerId: String, id: String) -> ChatLine {
+        ChatLine(
+            id: id, kind: .mine, text: content.display, date: Date(), file: content.file,
+            reply: content.quote, poll: content.poll, sticker: content.isSticker, preview: content.preview,
+            sender: isGroup(peerId) ? me.id : nil)
     }
 
     func ensureGroup(_ peerId: String) async throws {
@@ -168,10 +231,9 @@ extension Session {
             content: try content.encoded()))
         // Cảm xúc và thu hồi chỉ áp dụng khi server đã nhận.
         if content.isControl { return }
-        let sender = isGroup(peerId) ? me.id : nil
-        data.chats[peerId]?.lines.append(ChatLine(
-            id: id, kind: .mine, text: content.display, date: Date(), file: content.file,
-            reply: content.quote, poll: content.poll, sticker: content.isSticker, preview: content.preview, sender: sender))
+        // Dựng dòng trước: `ownLine` đọc `data` nên không gọi trong lúc đang sửa nó.
+        let line = ownLine(content, peerId: peerId, id: id)
+        data.chats[peerId]?.lines.append(line)
     }
 
     func flush() async throws {

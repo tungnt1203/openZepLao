@@ -53,8 +53,8 @@ extension ChatView {
             HStack(spacing: 6) {
                 Label(AppModel.describe(APIError(failed)), systemImage: "exclamationmark.circle.fill")
                     .foregroundStyle(.red)
-                // File và bình chọn phải tạo lại từ đầu.
-                if line.file == nil && line.poll == nil && chat?.left != true && !readOnly {
+                // Bình chọn phải tạo lại từ đầu.
+                if line.poll == nil && chat?.left != true && !readOnly {
                     Button("Gửi lại") { resend(line) }.buttonStyle(.link)
                 }
             }
@@ -73,15 +73,7 @@ extension ChatView {
 
     /// Tin lỗi là tin server đã từ chối hoặc chưa từng gửi, nên gửi lại không bị trùng.
     func resend(_ line: ChatLine) {
-        let quoted = line.reply.flatMap { quote in chat?.lines.first { $0.id == quote.id } }
-        model.perform {
-            try await model.session?.deleteLine(line.id, peerId: peer.id)
-            if line.sticker == true {
-                try await model.session?.sendSticker(line.text, to: peer)
-            } else {
-                try await model.session?.send(line.text, to: peer, replyingTo: quoted, preview: line.preview)
-            }
-        }
+        model.perform { try await model.session?.resend(line.id, peer: peer) }
     }
 
     /// Đầu hội thoại: đang nói chuyện với ai.

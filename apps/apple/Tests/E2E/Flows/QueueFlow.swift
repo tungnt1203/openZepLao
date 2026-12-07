@@ -58,5 +58,28 @@ func queueFlow(_ accounts: (String, String)) async throws {
     try await a.addFriend(b.me.id)
     await eventually("ban be duoc bao ngay") { told.yes }
     b.onSocial = nil
+    // Mat mang truoc khi tin kip vao hang cho: khong duoc mat chu vua go.
+    let nobody = User(id: UUID().uuidString.lowercased(), display_name: "Chua tung nhan")
+    URLProtocol.registerClass(Blocker.self)
+    Blocker.blocked = "/v1/conversations"
+    try? await a.send("chu vua go", to: nobody)
+    let kept = await chat(a, nobody.id)?.lines.last
+    check(kept?.text == "chu vua go" && kept?.failed != nil, "tin khong gui duoc van con, co danh dau loi")
+    // Tai file len loi: file van nam trong khung chat.
+    Blocker.blocked = "/v1/files"
+    try? await a.sendFile(Data("file quan trong".utf8), name: "giu.txt", to: bUser)
+    let stuck = await chat(a, bUser.id)?.lines.last
+    check(stuck?.file?.name == "giu.txt" && stuck?.failed != nil, "file tai len loi van con")
+    // Gui lai khi van mat mang: khong mat, khong nhan doi.
+    try? await a.resend(stuck!.id, peer: bUser)
+    let again = await chat(a, bUser.id)!.lines.filter { $0.file?.name == "giu.txt" }
+    check(again.count == 1 && again[0].failed != nil, "gui lai van loi thi file con nguyen")
+    Blocker.blocked = ""
+    URLProtocol.unregisterClass(Blocker.self)
+    try await a.resend(again[0].id, peer: bUser)
+    await eventually("gui lai file thanh cong") { await lastFile(b, a.me.id)?.name == "giu.txt" }
+    let delivered = await lastFile(b, a.me.id)!
+    check(try await b.fileData(delivered) == Data("file quan trong".utf8), "noi dung file dung")
+    check(await chat(a, bUser.id)!.lines.allSatisfy { $0.failed == nil }, "het dong loi")
     for session in [a, b] { await session.logout() }
 }

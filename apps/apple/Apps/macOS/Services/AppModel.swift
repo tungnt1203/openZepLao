@@ -388,7 +388,12 @@ final class AppModel {
     /// Gửi lần lượt để giữ đúng thứ tự đã chọn.
     func sendFiles(_ urls: [URL], to peer: User) {
         perform { [self] in
-            for url in urls { try await upload(url, to: peer) }
+            // Một file lỗi không được chặn các file sau.
+            var failure: Error?
+            for url in urls {
+                do { try await upload(url, to: peer) } catch { failure = error }
+            }
+            if let failure { throw failure }
         }
     }
 

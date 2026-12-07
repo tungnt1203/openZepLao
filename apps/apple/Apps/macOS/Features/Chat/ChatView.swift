@@ -186,6 +186,18 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 12).padding(.top, 6)
             }
+            // Lỗi của thao tác hiện ngay trên ô nhập.
+            if let error = model.error {
+                HStack {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.red)
+                    Spacer()
+                    Button { model.error = nil } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Đóng thông báo lỗi")
+                }
+                .padding(.horizontal, 12).padding(.top, 6)
+            }
             composer
         }
         if showingInfo {

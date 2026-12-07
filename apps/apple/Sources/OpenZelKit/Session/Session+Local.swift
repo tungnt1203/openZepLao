@@ -29,6 +29,13 @@ extension Session {
         }
     }
 
+    public func setArchived(_ on: Bool, peerId: String) async throws {
+        try await queue.run { [self] in
+            data.chats[peerId]?.archived = on ? true : nil
+            try save()
+        }
+    }
+
     public func setDraft(_ text: String, peerId: String) async throws {
         try await queue.run { [self] in
             let draft = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text

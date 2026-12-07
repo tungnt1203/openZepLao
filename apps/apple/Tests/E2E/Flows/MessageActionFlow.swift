@@ -76,6 +76,27 @@ func messageActionFlow(_ world: World) async throws {
     try await a.setPinned(false, peerId: c.me.id)
     check(await a.chats().first?.id == bUser.id, "bo ghim thi xep theo thoi gian")
 
+    // Tim trong moi hoi thoai.
+    let hits = Chat.search(await a.chats(), "MOI HON")
+    check(hits.map(\.chat.id) == [bUser.id] && hits[0].line.text == "moi hon", "tim tin o moi hoi thoai")
+    check(Chat.search(await a.chats(), "").isEmpty, "chua go gi thi khong co ket qua")
+
+    // Luu tru: co tin moi thi quay lai, tru khi da tat thong bao.
+    try await a.setArchived(true, peerId: bUser.id)
+    try await a.sync()
+    check(await chat(a, bUser.id)?.archived == true, "dong bo giu luu tru")
+    try await b.sync()
+    try await b.send("goi lai", to: a.me)
+    try await a.sync()
+    check(await chat(a, bUser.id)?.archived == nil, "tin moi dua hoi thoai ve")
+    try await a.setArchived(true, peerId: bUser.id)
+    try await a.setMuted(true, peerId: bUser.id)
+    try await b.send("lan nua", to: a.me)
+    try await a.sync()
+    check(await chat(a, bUser.id)?.archived == true, "tat thong bao thi van nam trong luu tru")
+    try await a.setArchived(false, peerId: bUser.id)
+    try await a.setMuted(false, peerId: bUser.id)
+
     for content in [Content.reply("x", Quote(id: "1", from: "2", text: "y")), .react(target: "1", emoji: "👍"), .recall(target: "1")] {
         check(Content(decoding: try content.encoded()) == content, "doc lai noi dung moi: \(content)")
     }

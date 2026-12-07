@@ -14,12 +14,12 @@ struct MainView: View {
     @State private var creatingGroup = false
     @State private var editingProfile = false
     @State private var labelFilter: String?
+    @State private var showingArchived = false
 
     private var found: [Chat] {
         let chats = labelFilter.map { label in model.chats.filter { $0.label == label } } ?? model.chats
-        return query.isEmpty ? chats : chats.filter {
-            Chat.contains($0.peer.display_name, query) || !$0.matches(query).isEmpty
-        }
+        // Tin khớp được liệt kê riêng bên dưới.
+        return query.isEmpty ? chats : chats.filter { Chat.contains($0.peer.display_name, query) }
     }
 
     var body: some View {
@@ -191,12 +191,46 @@ struct MainView: View {
 
     @ViewBuilder private var messages: some View {
         reminderList
-        chatSection(nil, found.filter { !$0.pending })
-        chatSection("Tin nhắn chờ", found.filter(\.pending))
-        if found.isEmpty {
+        // Đang tìm thì hiện cả hội thoại đã lưu trữ.
+        let listed = query.isEmpty ? found.filter { $0.archived != true } : found
+        let archived = query.isEmpty ? found.filter { $0.archived == true } : []
+        chatSection(nil, listed.filter { !$0.pending })
+        chatSection("Tin nhắn chờ", listed.filter(\.pending))
+        if !archived.isEmpty {
+            SidebarRow(selected: false, action: { showingArchived.toggle() }) {
+                Label("Lưu trữ (\(archived.count))", systemImage: showingArchived ? "chevron.down" : "archivebox")
+            }
+            if showingArchived { chatSection(nil, archived) }
+        }
+        matchedMessages
+        if found.isEmpty && Chat.search(model.chats, query, limit: 1).isEmpty {
             Text(query.isEmpty ? "Chưa có hội thoại. Mở Danh bạ để bắt đầu." : "Không tìm thấy")
                 .foregroundStyle(.secondary)
                 .padding()
+        }
+    }
+
+    @ViewBuilder private var matchedMessages: some View {
+        let matches = Chat.search(model.chats, query)
+        if !matches.isEmpty {
+            header("Tin nhắn")
+            ForEach(matches, id: \.line.id) { chat, line in
+                SidebarRow(selected: false, action: {
+                    model.selected = chat.peer
+                    model.jumpTo = (chat.id, line.id)
+                }) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(chat.peer.display_name).bold().lineLimit(1)
+                            Spacer()
+                            if let date = line.date {
+                                Text(Timeline.listLabel(date)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(preview(line, in: chat)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+            }
         }
     }
 
@@ -239,6 +273,9 @@ struct MainView: View {
                     Button(chat.pinned == true ? "Bỏ ghim" : "Ghim hội thoại") {
                         model.perform { try await model.session?.setPinned(chat.pinned != true, peerId: chat.id) }
                     }
+                    Button(chat.archived == true ? "Bỏ lưu trữ" : "Lưu trữ") {
+                        model.perform { try await model.session?.setArchived(chat.archived != true, peerId: chat.id) }
+                    }
                     Button(chat.muted == true ? "Bật thông báo" : "Tắt thông báo") {
                         model.perform { try await model.session?.setMuted(chat.muted != true, peerId: chat.id) }
                     }
@@ -258,8 +295,7 @@ struct MainView: View {
     }
 
     private func chatRow(_ chat: Chat) -> some View {
-        // Khi đang tìm thì hiện tin khớp mới nhất.
-        let line = query.isEmpty ? chat.lastMessage : chat.matches(query).last
+        let line = chat.lastMessage
         return HStack(spacing: 12) {
             Avatar(user: chat.peer, size: 48)
             VStack(alignment: .leading, spacing: 5) {
@@ -273,7 +309,7 @@ struct MainView: View {
                     }
                 }
                 HStack(spacing: 4) {
-                    if let draft = chat.draft, query.isEmpty, model.selected?.id != chat.id {
+                    if let draft = chat.draft, model.selected?.id != chat.id {
                         Text("Nháp:").font(.system(size: 13)).foregroundStyle(.red)
                         Text(draft).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                     } else {

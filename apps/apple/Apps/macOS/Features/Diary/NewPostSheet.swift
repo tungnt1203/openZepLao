@@ -9,6 +9,7 @@ struct NewPostSheet: View {
     let posted: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var onlyMe = false
     @State private var photos: [Photo] = []
     @State private var picking = false
     @State private var sending = false
@@ -26,7 +27,8 @@ struct NewPostSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(moment ? "Khoảnh khắc 24 giờ" : "Đăng bài").font(.headline)
-            Text("Bạn bè đều thấy. Không mã hoá đầu cuối.").font(.caption).foregroundStyle(.secondary)
+            AudiencePicker(onlyMe: $onlyMe)
+            Text("Không mã hoá đầu cuối.").font(.caption).foregroundStyle(.secondary)
             TextField(moment ? "Vài chữ…" : "Bạn đang nghĩ gì?", text: $text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(4...10)
@@ -115,9 +117,70 @@ struct NewPostSheet: View {
         problem = nil
         model.perform {
             defer { sending = false }
-            try await model.session?.createPost(text, images: photos.map(\.data), moment: moment)
+            try await model.session?.createPost(text, images: photos.map(\.data), moment: moment, onlyMe: onlyMe)
             posted()
             dismiss()
         }
+    }
+}
+
+struct AudiencePicker: View {
+    @Binding var onlyMe: Bool
+
+    var body: some View {
+        Picker("Ai được xem", selection: $onlyMe) {
+            Text("Bạn bè").tag(false)
+            Text("Chỉ mình tôi").tag(true)
+        }
+        .fixedSize()
+    }
+}
+
+/// Sửa chữ và người xem của bài đã đăng.
+struct EditPostSheet: View {
+    let model: AppModel
+    let post: Post
+    let saved: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var onlyMe: Bool
+    @State private var sending = false
+
+    init(model: AppModel, post: Post, saved: @escaping () -> Void) {
+        self.model = model
+        self.post = post
+        self.saved = saved
+        _text = State(initialValue: post.text)
+        _onlyMe = State(initialValue: post.private)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Sửa bài").font(.headline)
+            AudiencePicker(onlyMe: $onlyMe)
+            TextField("Nội dung", text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(4...10)
+                .padding(10)
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
+            if let error = model.error { Text(error).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Spacer()
+                Button("Huỷ") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Lưu") {
+                    sending = true
+                    model.perform {
+                        defer { sending = false }
+                        try await model.session?.editPost(post.id, text: text, onlyMe: onlyMe)
+                        saved()
+                        dismiss()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(sending || (post.image_count == 0 && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
     }
 }

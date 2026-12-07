@@ -29,6 +29,25 @@ func postFlow(_ world: World) async throws {
     try await a.createPost("khoanh khac", images: [], moment: true)
     check(try await b.posts(moment: true).map(\.text) == ["khoanh khac"], "ban be thay khoanh khac")
     check(try await b.posts().map(\.text) == ["bai dau tien"], "khoanh khac khong vao nhat ky")
+    // Tra loi binh luan: mot cap, nguoi duoc tra loi duoc bao.
+    try await a.comment("cam on", postId: postId, replyTo: said[0].id)
+    let answer = try await b.comments(postId).last!
+    check(answer.parent_id == said[0].id, "tra loi gan vao binh luan")
+    try await b.comment("khong co gi", postId: postId, replyTo: answer.id)
+    check(try await b.comments(postId).last?.parent_id == said[0].id, "tra loi chi mot cap")
+    check(try await b.activity().first.map { $0.reply && $0.comment == "cam on" } == true, "duoc bao khi co tra loi")
+
+    // Sua bai va nguoi xem.
+    try await a.editPost(postId, text: "bai da sua", onlyMe: false)
+    let changed = try await b.post(postId)
+    check(changed.text == "bai da sua" && changed.edited && !changed.private, "sua bai")
+    check((try? await b.editPost(postId, text: "pha", onlyMe: false)) == nil, "khong sua bai nguoi khac")
+    try await a.editPost(postId, text: "bai da sua", onlyMe: true)
+    check(try await b.posts().isEmpty, "bai chi minh toi thi ban khong thay")
+    check((try? await b.comments(postId)) == nil, "khong doc duoc binh luan bai rieng")
+    check(try await b.activity().isEmpty, "bai rieng khong con trong thong bao")
+    check(try await a.posts().first?.private == true, "chu bai van thay")
+
     try await a.deletePost(postId)
     check(try await b.posts().isEmpty, "xoa bai")
 }

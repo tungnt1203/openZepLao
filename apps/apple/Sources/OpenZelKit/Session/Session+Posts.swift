@@ -22,10 +22,15 @@ extension Session {
     }
 
     /// Ảnh được thu nhỏ và bỏ thông tin kèm theo trước khi gửi.
-    public func createPost(_ text: String, images: [Data], moment: Bool = false) async throws {
-        struct New: Encodable { let text: String; let images: [Data]; let moment: Bool }
+    public func createPost(_ text: String, images: [Data], moment: Bool = false, onlyMe: Bool = false) async throws {
+        struct New: Encodable { let text: String; let images: [Data]; let moment: Bool; let `private`: Bool }
         let photos = try images.map(Files.photo)
-        _ = try await api.request("POST", "/v1/posts", body: New(text: text, images: photos, moment: moment))
+        _ = try await api.request("POST", "/v1/posts", body: New(text: text, images: photos, moment: moment, private: onlyMe))
+    }
+
+    public func editPost(_ postId: String, text: String, onlyMe: Bool) async throws {
+        struct Edit: Encodable { let text: String; let `private`: Bool }
+        _ = try await api.request("PUT", "/v1/posts/\(postId)", body: Edit(text: text, private: onlyMe))
     }
 
     public func postImage(_ postId: String, _ index: Int) async throws -> Data {
@@ -44,8 +49,9 @@ extension Session {
         try await api.get("/v1/posts/\(postId)/comments")
     }
 
-    public func comment(_ text: String, postId: String) async throws {
-        _ = try await api.request("POST", "/v1/posts/\(postId)/comments", body: ["text": text])
+    public func comment(_ text: String, postId: String, replyTo: String? = nil) async throws {
+        struct New: Encodable { let text: String; let parent_id: String? }
+        _ = try await api.request("POST", "/v1/posts/\(postId)/comments", body: New(text: text, parent_id: replyTo))
     }
 
     public func deleteComment(_ commentId: String, postId: String) async throws {

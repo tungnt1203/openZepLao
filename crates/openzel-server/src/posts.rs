@@ -8,7 +8,7 @@ use axum::{
     Json,
 };
 use base64::{prelude::BASE64_STANDARD, Engine};
-use openzel_protocol::{Activity, ActivitySeen, Comment, NewComment, NewPost, Post, PostCreated};
+use openzel_protocol::{Activity, ActivitySeen, Comment, EditPost, NewComment, NewPost, Post, PostCreated};
 use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -26,9 +26,9 @@ const NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "not_found");
 macro_rules! visible {
     () => {
         "(p.expires_at IS NULL OR p.expires_at > now())
-         AND (p.author_id = $1 OR EXISTS (
+         AND (p.author_id = $1 OR (NOT p.private AND EXISTS (
              SELECT 1 FROM friendships f WHERE f.status = 'accepted'
-               AND f.user_low = LEAST($1::uuid, p.author_id) AND f.user_high = GREATEST($1::uuid, p.author_id)))
+               AND f.user_low = LEAST($1::uuid, p.author_id) AND f.user_high = GREATEST($1::uuid, p.author_id))))
          AND NOT EXISTS (
              SELECT 1 FROM blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = p.author_id)
                 OR (b.blocker_id = p.author_id AND b.blocked_id = $1))"
@@ -54,6 +54,13 @@ async fn author_of(db: &PgPool, me: Uuid, post: Uuid) -> Result<Uuid, ApiError> 
         .ok_or(NOT_FOUND)
 }
 
+/// Chữ bài đăng: không quá dài, không ký tự điều khiển, và không rỗng nếu không có ảnh.
+fn valid_text(text: &str, max: usize, has_images: bool) -> bool {
+    text.chars().count() <= max
+        && (has_images || !text.is_empty())
+        && !text.chars().any(|c| c.is_control() && c != '\n')
+}
+
 fn jpeg(data: &str) -> Option<Vec<u8>> {
     let bytes = BASE64_STANDARD.decode(data).ok()?;
     (bytes.len() <= MAX_IMAGE && bytes.starts_with(&[0xFF, 0xD8, 0xFF])).then_some(bytes)
@@ -66,11 +73,7 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<PostCreated>), ApiError> {
     let text = req.text.trim();
     let (max_text, max_images) = if req.moment { (200, 1) } else { (2000, MAX_IMAGES) };
-    if text.chars().count() > max_text
-        || req.images.len() > max_images
-        || (text.is_empty() && req.images.is_empty())
-        || text.chars().any(|c| c.is_control() && c != '\n')
-    {
+    if req.images.len() > max_images || !valid_text(text, max_text, !req.images.is_empty()) {
         return Err(invalid("invalid_post"));
     }
     let images: Vec<Vec<u8>> = req
@@ -87,13 +90,14 @@ pub(crate) async fn create(
     // Dọn luôn khoảnh khắc đã hết hạn.
     sqlx::query("DELETE FROM posts WHERE expires_at <= now()").execute(&mut *tx).await?;
     sqlx::query(
-        "INSERT INTO posts (id, author_id, body, expires_at)
-         VALUES ($1, $2, $3, CASE WHEN $4 THEN now() + interval '24 hours' END)",
+        "INSERT INTO posts (id, author_id, body, expires_at, private)
+         VALUES ($1, $2, $3, CASE WHEN $4 THEN now() + interval '24 hours' END, $5)",
     )
     .bind(id)
     .bind(session.user_id)
     .bind(text)
     .bind(req.moment)
+    .bind(req.private)
     .execute(&mut *tx)
     .await?;
     for (position, data) in images.into_iter().enumerate() {
@@ -108,6 +112,36 @@ pub(crate) async fn create(
     Ok((StatusCode::CREATED, Json(PostCreated { id })))
 }
 
+/// Chủ bài sửa chữ và người xem. Ảnh giữ nguyên.
+pub(crate) async fn edit(
+    State(app): State<App>,
+    session: Session,
+    Path(id): Path<Uuid>,
+    Json(req): Json<EditPost>,
+) -> Result<StatusCode, ApiError> {
+    let text = req.text.trim();
+    let found: Option<(bool, bool)> = sqlx::query_as(
+        "SELECT expires_at IS NOT NULL, EXISTS (SELECT 1 FROM post_images i WHERE i.post_id = p.id)
+         FROM posts p WHERE id = $1 AND author_id = $2",
+    )
+    .bind(id)
+    .bind(session.user_id)
+    .fetch_optional(&app.db)
+    .await?;
+    let (moment, has_images) = found.ok_or(NOT_FOUND)?;
+    if !valid_text(text, if moment { 200 } else { 2000 }, has_images) {
+        return Err(invalid("invalid_post"));
+    }
+    // Chỉ đổi người xem thì không tính là đã sửa.
+    sqlx::query("UPDATE posts SET edited = edited OR body <> $2, body = $2, private = $3 WHERE id = $1")
+        .bind(id)
+        .bind(text)
+        .bind(req.private)
+        .execute(&app.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Deserialize)]
 pub(crate) struct Feed {
     #[serde(default)]
@@ -117,7 +151,7 @@ pub(crate) struct Feed {
     before: Option<i64>,
 }
 
-type PostRow = (Uuid, i64, Uuid, String, String, i64, String, i64, bool, i64);
+type PostRow = (Uuid, i64, Uuid, String, String, i64, String, i64, bool, i64, bool, bool);
 
 /// Các bài người `me` được xem, mới trước. Tham số `None` thì không lọc theo nó.
 async fn query(
@@ -136,7 +170,7 @@ async fn query(
                   EXISTS (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = $1),
                   (SELECT count(*) FROM post_comments c WHERE c.post_id = p.id AND "#,
         unblocked_comment!(),
-        ") FROM posts p JOIN users u ON u.id = p.author_id
+        "), p.private, p.edited FROM posts p JOIN users u ON u.id = p.author_id
            WHERE ($2::bool IS NULL OR (p.expires_at IS NOT NULL) = $2)
              AND ($3::uuid IS NULL OR p.author_id = $3) AND ($4::bigint IS NULL OR p.seq < $4)
              AND ($5::uuid IS NULL OR p.id = $5)
@@ -153,7 +187,7 @@ async fn query(
     .await?;
     Ok(rows
         .into_iter()
-            .map(|(id, seq, author_id, author_name, text, image_count, created_at, likes, liked, comments)| Post {
+            .map(|(id, seq, author_id, author_name, text, image_count, created_at, likes, liked, comments, private, edited)| Post {
                 id,
                 seq,
                 author_id,
@@ -164,6 +198,8 @@ async fn query(
                 likes,
                 liked,
                 comments,
+                private,
+                edited,
             })
             .collect())
 }
@@ -185,9 +221,9 @@ pub(crate) async fn one(
     Ok(Json(posts.pop().ok_or(NOT_FOUND)?))
 }
 
-type ActivityRow = (Uuid, Uuid, String, Option<String>, String, String, bool);
+type ActivityRow = (Uuid, Uuid, String, Option<String>, String, String, bool, bool);
 
-/// 30 lượt thích và bình luận mới nhất vào bài còn hiện của mình.
+/// 30 mục mới nhất: thích và bình luận vào bài của mình, trả lời bình luận của mình.
 pub(crate) async fn activity(
     State(app): State<App>,
     session: Session,
@@ -195,15 +231,18 @@ pub(crate) async fn activity(
     let rows: Vec<ActivityRow> = sqlx::query_as(concat!(
         r#"SELECT c.post_id, c.author_id, u.display_name, c.body, p.body,
                   to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
-                  c.created_at > me.posts_seen_at
-           FROM (SELECT post_id, author_id, body, created_at FROM post_comments
+                  c.created_at > me.posts_seen_at,
+                  COALESCE(parent.author_id = $1, false)
+           FROM (SELECT post_id, author_id, body, created_at, parent_id FROM post_comments
                  UNION ALL
-                 SELECT post_id, user_id, NULL, created_at FROM post_likes) c
+                 SELECT post_id, user_id, NULL, created_at, NULL FROM post_likes) c
+           LEFT JOIN post_comments parent ON parent.id = c.parent_id
            JOIN posts p ON p.id = c.post_id
            JOIN users u ON u.id = c.author_id
            JOIN users me ON me.id = $1
-           WHERE p.author_id = $1 AND c.author_id <> $1
-             AND (p.expires_at IS NULL OR p.expires_at > now()) AND "#,
+           WHERE (p.author_id = $1 OR parent.author_id = $1) AND c.author_id <> $1 AND "#,
+        visible!(),
+        " AND ",
         unblocked_comment!(),
         " ORDER BY c.created_at DESC LIMIT 30"
     ))
@@ -212,7 +251,7 @@ pub(crate) async fn activity(
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(post_id, user_id, user_name, comment, post_text, created_at, unread)| Activity {
+            .map(|(post_id, user_id, user_name, comment, post_text, created_at, unread, reply)| Activity {
                 post_id,
                 user_id,
                 user_name,
@@ -220,6 +259,7 @@ pub(crate) async fn activity(
                 post_text,
                 created_at,
                 unread,
+                reply,
             })
             .collect(),
     ))
@@ -312,9 +352,10 @@ pub(crate) async fn comments(
     Path(id): Path<Uuid>,
 ) -> Result<Json<Vec<Comment>>, ApiError> {
     author_of(&app.db, session.user_id, id).await?;
-    let rows: Vec<(Uuid, Uuid, String, String, String)> = sqlx::query_as(concat!(
+    let rows: Vec<(Uuid, Uuid, String, String, String, Option<Uuid>)> = sqlx::query_as(concat!(
         r#"SELECT c.id, c.author_id, u.display_name, c.body,
-                  to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+                  to_char(c.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+                  c.parent_id
            FROM post_comments c JOIN users u ON u.id = c.author_id
            WHERE c.post_id = $2 AND "#,
         unblocked_comment!(),
@@ -326,12 +367,13 @@ pub(crate) async fn comments(
     .await?;
     Ok(Json(
         rows.into_iter()
-            .map(|(id, author_id, author_name, text, created_at)| Comment {
+            .map(|(id, author_id, author_name, text, created_at, parent_id)| Comment {
                 id,
                 author_id,
                 author_name,
                 text,
                 created_at,
+                parent_id,
             })
             .collect(),
     ))
@@ -351,14 +393,40 @@ pub(crate) async fn comment(
     if !app.comments.take(&session.user_id.to_string()) {
         return Err(TOO_MANY);
     }
-    sqlx::query("INSERT INTO post_comments (id, post_id, author_id, body) VALUES ($1, $2, $3, $4)")
+    // Chỉ một cấp: trả lời một câu trả lời thì gắn vào bình luận gốc.
+    let mut parent = None;
+    let mut notify = vec![author];
+    if let Some(target) = req.parent_id {
+        let (root, said_by): (Uuid, Uuid) = sqlx::query_as(concat!(
+            "SELECT COALESCE(c.parent_id, c.id), c.author_id FROM post_comments c
+             WHERE c.id = $2 AND c.post_id = $3 AND ",
+            unblocked_comment!()
+        ))
+        .bind(session.user_id)
+        .bind(target)
+        .bind(id)
+        .fetch_optional(&app.db)
+        .await?
+        .ok_or(NOT_FOUND)?;
+        parent = Some(root);
+        // Người được trả lời là chủ bình luận gốc.
+        let root_author: Uuid = sqlx::query_scalar("SELECT author_id FROM post_comments WHERE id = $1")
+            .bind(root)
+            .fetch_one(&app.db)
+            .await?;
+        notify.extend([said_by, root_author]);
+        notify.sort();
+        notify.dedup();
+    }
+    sqlx::query("INSERT INTO post_comments (id, post_id, author_id, body, parent_id) VALUES ($1, $2, $3, $4, $5)")
         .bind(Uuid::new_v4())
         .bind(id)
         .bind(session.user_id)
         .bind(text)
+        .bind(parent)
         .execute(&app.db)
         .await?;
-    social::changed(&app, &[author]);
+    social::changed(&app, &notify);
     Ok(StatusCode::CREATED)
 }
 

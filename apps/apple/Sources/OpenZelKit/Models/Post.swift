@@ -11,6 +11,8 @@ public struct Post: Codable, Identifiable, Hashable, Sendable {
     public var likes: Int
     public var liked: Bool
     public var comments: Int
+    public let `private`: Bool
+    public let edited: Bool
     public var date: Date? { serverDate(created_at) }
 }
 
@@ -20,10 +22,12 @@ public struct Comment: Codable, Identifiable, Hashable, Sendable {
     public let author_name: String
     public let text: String
     public let created_at: String
+    /// Bình luận gốc, nếu đây là câu trả lời.
+    public let parent_id: String?
     public var date: Date? { serverDate(created_at) }
 }
 
-/// Lượt thích hoặc bình luận của người khác vào bài của mình.
+/// Lượt thích, bình luận vào bài của mình, hoặc câu trả lời bình luận của mình.
 public struct Activity: Codable, Hashable, Sendable {
     public let post_id: String
     public let user_id: String
@@ -31,6 +35,7 @@ public struct Activity: Codable, Hashable, Sendable {
     /// `nil` là lượt thích.
     public let comment: String?
     public let post_text: String
+    public let reply: Bool
     public let created_at: String
     public var unread: Bool
 }

@@ -147,6 +147,14 @@ enum Snapshot {
             if let post = try await minh.posts(author: me.id).first {
                 try await minh.like(true, postId: post.id)
                 try await minh.comment("Đi luôn!", postId: post.id)
+                if let said = try await minh.comments(post.id).first {
+                    try await model.session?.comment("5 giờ chiều nhé", postId: post.id, replyTo: said.id)
+                }
+                try await model.session?.editPost(post.id, text: "Cuối tuần đi cà phê không mọi người?", onlyMe: false)
+                if let fresh = try await model.session?.post(post.id) {
+                    try await render("binh-luan", PostCard(model: model, post: fresh) {}.frame(width: 520).environment(model), output, wait: 2)
+                    try await render("sua-bai", EditPostSheet(model: model, post: fresh) {}.environment(model), output)
+                }
             }
             try await model.refresh()
             model.diaryAuthor = me

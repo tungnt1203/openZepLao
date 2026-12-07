@@ -108,11 +108,12 @@ pub(crate) async fn group_info(
     Path(id): Path<Uuid>,
 ) -> Result<Json<GroupInfo>, ApiError> {
     session.device_id.ok_or(NO_DEVICE)?;
-    let mut db = app.db.acquire().await?;
+    // Mỗi lúc chỉ giữ một kết nối: giữ rồi xin thêm thì đông người là kẹt cả pool.
     if groups::is_group(&app, id).await? {
         readable_after(&app, id, session.user_id).await?;
     } else {
         let peer = peer_of(&app, id, session.user_id).await?;
+        let mut db = app.db.acquire().await?;
         if social::blocked_either_way(&mut db, session.user_id, peer).await? {
             return Err(ApiError(StatusCode::FORBIDDEN, "not_allowed"));
         }
@@ -120,7 +121,7 @@ pub(crate) async fn group_info(
     let (data, epoch): (Vec<u8>, i64) =
         sqlx::query_as("SELECT group_info, epoch FROM conversations WHERE id = $1")
             .bind(id)
-            .fetch_one(&mut *db)
+            .fetch_one(&app.db)
             .await?;
     Ok(Json(GroupInfo { group_info: BASE64_STANDARD.encode(data), epoch }))
 }

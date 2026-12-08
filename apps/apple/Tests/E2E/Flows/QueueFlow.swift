@@ -119,5 +119,29 @@ func queueFlow(_ accounts: (String, String)) async throws {
     let recovered = await lastFile(b, reopened.me.id)!
     check(try await b.fileData(recovered) == Data("chua kip tai".utf8), "noi dung con nguyen")
     check(reopened.data.staged.isEmpty, "khong con file cho")
-    for session in [reopened, b] { await session.logout() }
+    // G3: mat mang o hoi thoai da co, co mang lai thi tu gui, dung mot lan.
+    func count(_ text: String) async -> Int { await texts(b, reopened.me.id).filter { $0 == text }.count }
+    reopened.dropConnection()
+    try? await reopened.send("luc mat mang", to: bUser)
+    check(await chat(reopened, bUser.id)!.lines.last?.seq == nil, "mat mang thi tin nam cho")
+    try await reopened.keepAlive()
+    await eventually("co mang lai thi tu gui") { await count("luc mat mang") == 1 }
+    // G4: tat app khi tin chua gui duoc.
+    reopened.dropConnection()
+    try? await reopened.send("tat app giua chung", to: bUser)
+    await reopened.close()
+    let third = try Session.resume(server: server, directory: folder, keys: keys)!
+    try await third.keepAlive()
+    await eventually("mo lai thi gui tin con cho") { await count("tat app giua chung") == 1 }
+    check(await count("luc mat mang") == 1, "khong gui trung")
+    // G5: gui don dap qua han muc 60 tin moi phut, ket noi van con.
+    for number in 1...65 { try? await third.send("don dap \(number)", to: bUser) }
+    check(third.isConnected && !third.data.outbox.isEmpty, "bi chan thi tin nam cho")
+    print("... cho het han muc gui (65 giay)")
+    try await Task.sleep(for: .seconds(65))
+    _ = try? await third.keepAlive()
+    await eventually("het han muc thi tu gui het") {
+        await texts(b, third.me.id).filter { $0.hasPrefix("don dap") } == (1...65).map { "don dap \($0)" }
+    }
+    for session in [third, b] { await session.logout() }
 }

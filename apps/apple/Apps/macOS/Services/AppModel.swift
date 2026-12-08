@@ -99,7 +99,7 @@ final class AppModel {
             "cannot_send": "Không gửi được",
             "not_ready": "Người này chưa sẵn sàng nhận tin",
             "pending_limit": "Chờ người nhận chấp nhận rồi mới gửi tiếp được",
-            "too_many_requests": "Thao tác quá nhanh, thử lại sau",
+            "too_many_requests": "Thao tác quá nhanh. Tin đang chờ sẽ tự gửi, thao tác khác thử lại sau",
             "transfer_gone": "Yêu cầu đã bị huỷ hoặc hết hạn",
             "transfer_state": "Máy khác đã nhận yêu cầu này",
             "key_mismatch": "Khoá không khớp nên đã dừng để an toàn",
@@ -501,8 +501,7 @@ final class AppModel {
             while !Task.isCancelled {
                 guard let self, let session = self.session else { return }
                 do {
-                    let reconnected = !session.isConnected
-                    if reconnected { try await session.connect() }
+                    let reconnected = try await session.keepAlive()
                     if reconnected || tick % 6 == 0 { try await self.refresh() }
                     self.online = true
                 } catch let error as APIError where error.code == "unauthorized" {

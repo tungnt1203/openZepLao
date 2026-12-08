@@ -140,6 +140,21 @@ enum Snapshot {
         ]
         try await save("dang-tai", output)
         model.uploads = []
+        // Mở hội thoại có nhiều tin chưa đọc.
+        for number in 1...25 { try await lan.send("Tin chưa đọc số \(number)", to: me.me) }
+        try await Task.sleep(for: .seconds(2))
+        try await model.refresh()
+        model.selected = lanUser
+        try await save("chua-doc", output)
+        // Nhảy tới một tin cũ như khi bấm kết quả tìm kiếm.
+        model.selected = nil
+        try await me.markRead(lanUser.id)
+        try await model.refresh()
+        if let old = model.chats.first(where: { $0.id == lanUser.id })?.lines.first(where: { $0.text == "Tin chưa đọc số 3" }) {
+            model.jumpTo = (lanUser.id, old.id)
+            model.selected = lanUser
+            try await save("nhay-toi", output)
+        }
         let cloud = try await me.openCloud()
         try await me.send("Mật khẩu wifi nhà: nhớ đổi cuối tháng", to: cloud)
         try await model.refresh()

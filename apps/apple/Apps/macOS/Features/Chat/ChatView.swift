@@ -14,6 +14,13 @@ struct ChatView: View {
     @State var search = ""
     @State var match = 0
     @State var shown = 50
+    /// Chốt lúc mở hội thoại, vì ngay sau đó tin được đánh dấu đã đọc.
+    @State var firstUnread: String?
+    /// Chưa đọc nhiều hơn một màn hình thì mở từ chỗ đó thay vì từ cuối.
+    @State var opensAtUnread = false
+    @State var atBottom = true
+    /// Tin mới đến trong lúc đang xem tin cũ.
+    @State var missed = 0
     @State var pickingFile = false
     @State var replyingId: String?
     @State var forwarding: ChatLine?
@@ -32,6 +39,23 @@ struct ChatView: View {
     @State var recorder = VoiceRecorder()
     @FocusState var typingFocused: Bool
     @Environment(\.controlActiveState) var windowState
+
+    init(model: AppModel, peer: User) {
+        self.model = model
+        self.peer = peer
+        let chat = model.chats.first { $0.id == peer.id }
+        let lines = chat?.lines ?? []
+        let first = Timeline.firstUnread(lines, unread: chat?.unread ?? 0)
+        _firstUnread = State(initialValue: first)
+        if let index = lines.firstIndex(where: { $0.id == first }) {
+            let after = lines.count - index
+            _opensAtUnread = State(initialValue: after > 12)
+            // Mốc đáy chưa từng hiện thì không tự báo là đã khuất.
+            _atBottom = State(initialValue: after <= 12)
+            // Nhiều thì chỉ nạp từ ngay trước tin chưa đọc, nên đầu khung chính là chỗ cần đọc.
+            _shown = State(initialValue: after > 12 ? after + 2 : 50)
+        }
+    }
 
     var chat: Chat? { model.chats.first { $0.id == peer.id } }
     /// Tin đang trả lời; bị thu hồi hay xoá thì thôi.
@@ -105,13 +129,33 @@ struct ChatView: View {
                         let first = newDay || !(before.last.map { Timeline.sameRun($0, line) } ?? false)
                         let next = before.count + row.count
                         let last = next >= lines.count || !Timeline.sameRun(row[row.count - 1], lines[next])
+                        if row.contains(where: { $0.id == firstUnread }) { unreadDivider }
                         // Giờ, "Đã xem" và trạng thái gửi tính theo ảnh cuối của hàng.
                         bubble(row[row.count - 1], album: row, first: first, last: last).padding(.top, first ? 6 : 0)
                     }
+                    // Mốc đáy: còn thấy nó nghĩa là đang xem tin mới nhất.
+                    Color.clear.frame(height: 1).id(Self.bottom)
+                        .onAppear { atBottom = true; missed = 0 }
+                        .onDisappear { atBottom = false }
                 }
                 .padding()
             }
-            .defaultScrollAnchor(.bottom)
+            .overlay(alignment: .bottomTrailing) {
+                if !atBottom { jumpDown(proxy) }
+            }
+            .onChange(of: chat?.lines.count ?? 0) { old, new in
+                guard new > old else { return }
+                let added = chat?.lines.suffix(new - old) ?? []
+                if atBottom || added.contains(where: { $0.kind == .mine }) {
+                    // Đang ở cuối, hoặc mình vừa gửi, thì theo tin mới.
+                    DispatchQueue.main.async { proxy.scrollTo(Self.bottom, anchor: .bottom) }
+                } else {
+                    // Giữ nguyên các tin đang đọc, không đẩy chúng ra khỏi khung đã nạp.
+                    shown += new - old
+                    missed += added.filter { $0.kind == .theirs }.count
+                }
+            }
+            .defaultScrollAnchor(opensAtUnread ? .top : .bottom)
             .background(Theme.canvas)
             .task(id: model.jumpTo?.lineId) {
                 guard let target = model.jumpTo, target.peerId == peer.id else { return }
@@ -235,6 +279,36 @@ struct ChatView: View {
             return true
         }
         .sheet(item: $forwarding) { ForwardSheet(model: model, line: $0) }
+    }
+
+    static let bottom = "cuoi-hoi-thoai"
+
+    var unreadDivider: some View {
+        HStack(spacing: 8) {
+            VStack { Divider() }
+            Text("Tin chưa đọc").font(.caption2.bold()).foregroundStyle(Theme.accent).fixedSize()
+            VStack { Divider() }
+        }
+        .padding(.vertical, 6)
+    }
+
+    func jumpDown(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            missed = 0
+            withAnimation { proxy.scrollTo(Self.bottom, anchor: .bottom) }
+        } label: {
+            HStack(spacing: 6) {
+                if missed > 0 { Text("\(missed) tin mới").font(.caption.bold()) }
+                Image(systemName: "chevron.down")
+            }
+            .padding(.horizontal, 12).frame(height: 34)
+            .background(Theme.panel, in: Capsule())
+            .shadow(radius: 3, y: 1)
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+        .help("Xuống tin mới nhất")
+        .accessibilityLabel("Xuống tin mới nhất")
     }
 
     func markRead() {

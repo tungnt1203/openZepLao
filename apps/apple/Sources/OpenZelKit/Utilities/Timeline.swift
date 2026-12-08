@@ -10,6 +10,13 @@ public enum Timeline {
         return calendar.isDate(a, inSameDayAs: b) && abs(b.timeIntervalSince(a)) < 5 * 60
     }
 
+    /// Tin chưa đọc đầu tiên: `unread` đếm tin của người khác, tính từ cuối lên.
+    public static func firstUnread(_ lines: [ChatLine], unread: Int) -> String? {
+        guard unread > 0 else { return nil }
+        let theirs = lines.filter { $0.kind == .theirs }
+        return theirs.suffix(unread).first?.id
+    }
+
     /// Gộp các ảnh liền nhau cùng cụm thành một hàng. Ảnh có cảm xúc hay nhắc hẹn đứng riêng
     /// để các dấu đó không bị che.
     public static func albums(_ lines: [ChatLine], calendar: Calendar = .current) -> [[ChatLine]] {

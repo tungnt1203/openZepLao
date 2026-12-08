@@ -46,6 +46,10 @@ func profileFlow(_ world: World, group: User) async throws {
     check(!hidden.online && hidden.last_seen == nil && hidden.show_online == nil, "tat thi khong ai thay")
     check(try await a.profiles([a.me.id])[0].show_online == false, "minh thay cai dat cua minh")
     try await a.setShowOnline(true)
+    let lines = [("1", ChatLine.Kind.theirs), ("2", .mine), ("3", .theirs), ("4", .mine), ("5", .theirs)]
+        .map { ChatLine(id: $0.0, kind: $0.1, text: "", date: Date()) }
+    check(Timeline.firstUnread(lines, unread: 2) == "3" && Timeline.firstUnread(lines, unread: 0) == nil
+        && Timeline.firstUnread(lines, unread: 9) == "1", "tim tin chua doc dau tien")
     check(Timeline.lastSeen(Date(timeIntervalSinceNow: -30)) == "Vừa truy cập"
         && Timeline.lastSeen(Date(timeIntervalSinceNow: -7200)) == "Hoạt động 2 giờ trước", "nhan lan truy cap cuoi")
 

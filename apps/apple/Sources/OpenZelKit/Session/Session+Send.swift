@@ -14,7 +14,10 @@ extension Session {
         return folder.appendingPathComponent(uuid.uuidString.lowercased())
     }
 
-    public func sendFile(_ contents: Data, name: String, to peer: User) async throws {
+    /// Huỷ task trong lúc tải lên thì bỏ hẳn file, ném `CancellationError`.
+    public func sendFile(
+        _ contents: Data, name: String, to peer: User, progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws {
         guard !contents.isEmpty, contents.count <= maxFileSize else { throw APIError("file_too_large") }
         let clean = try Files.stripMetadata(contents)
         guard clean.count <= maxFileSize else { throw APIError("file_too_large") }
@@ -36,23 +39,36 @@ extension Session {
             }
             // Tải lên ngoài hàng đợi để không chặn tin đến.
             struct Uploaded: Decodable { let id: String }
-            let reply = try await api.raw("POST", "/v1/files?to=\(peer.id)", body: sealed.ciphertext)
+            try Task.checkCancellation()
+            let reply = try await api.raw(
+                "POST", "/v1/files?to=\(peer.id)", body: sealed.ciphertext, progress: progress)
             id = try JSONDecoder().decode(Uploaded.self, from: reply).id
+            try Task.checkCancellation()
             try FileManager.default.moveItem(at: cachePath(local), to: cachePath(id))
         } catch {
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: cachePath(local))
+                throw CancellationError()
+            }
             // Giữ file trong khung chat để gửi lại, không bắt người dùng chọn lại.
             try await queue.run { [self] in try keepFailed(.file(reference(local)), peer: peer, error) }
             throw error
         }
-        try await queue.run { [self] in
-            try await ensureGroupOrKeep(.file(reference(id)), peer: peer)
-            try enqueue(.file(reference(id)), peerId: peer.id, id: newId())
-            try await flush()
-        }
+        // Tải xong là đã gửi: bấm huỷ muộn không được làm dở dang bước này.
+        let file = reference(id)
+        try await Task { [self] in
+            try await queue.run { [self] in
+                try await ensureGroupOrKeep(.file(file), peer: peer)
+                try enqueue(.file(file), peerId: peer.id, id: newId())
+                try await flush()
+            }
+        }.value
     }
 
     /// Gửi lại một tin lỗi. Vẫn lỗi thì tin lại nằm trong khung chat.
-    public func resend(_ lineId: String, peer: User) async throws {
+    public func resend(
+        _ lineId: String, peer: User, progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws {
         let found = try await queue.run { [self] in
             data.chats[peer.id]?.lines.first { $0.id == lineId && $0.failed != nil }
         }
@@ -61,7 +77,7 @@ extension Session {
             // Đọc được nội dung rồi mới bỏ dòng cũ.
             let contents = try await fileData(file)
             try await deleteLine(lineId, peerId: peer.id)
-            try await sendFile(contents, name: file.name, to: peer)
+            try await sendFile(contents, name: file.name, to: peer, progress: progress)
             return
         }
         let quoted = try await queue.run { [self] in

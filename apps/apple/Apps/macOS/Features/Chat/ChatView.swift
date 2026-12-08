@@ -140,9 +140,7 @@ struct ChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
             }
-            if model.uploading > 0 {
-                ProgressView("Đang tải file lên…").controlSize(.small).padding(.horizontal, 12)
-            }
+            UploadList(uploads: model.uploads.filter { $0.peerId == peer.id }, cancel: model.cancelUpload)
             if editingId != nil {
                 HStack {
                     Label("Đang sửa tin", systemImage: "pencil").font(.caption.bold())

@@ -73,7 +73,7 @@ extension ChatView {
 
     /// Tin lỗi là tin server đã từ chối hoặc chưa từng gửi, nên gửi lại không bị trùng.
     func resend(_ line: ChatLine) {
-        model.perform { try await model.session?.resend(line.id, peer: peer) }
+        model.resend(line, to: peer)
     }
 
     /// Đầu hội thoại: đang nói chuyện với ai.

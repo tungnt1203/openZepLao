@@ -31,7 +31,7 @@ final class AppModel {
     private var avatarVersions: [String: String] = [:]
     var busy = false
     var online = false
-    var uploading = 0
+    var uploads: [Upload] = []
     /// Ảnh, file chờ gửi theo hội thoại; đổi hội thoại rồi quay lại vẫn còn.
     var attachments: [String: [Attachment]] = [:]
     /// Cập nhật theo vòng làm mới, để biết tin nào đến giờ nhắc.
@@ -247,9 +247,8 @@ final class AppModel {
             if line.sticker == true {
                 try await session.sendSticker(line.text, to: peer)
             } else if let file = line.file {
-                uploading += 1
-                defer { uploading -= 1 }
-                try await session.sendFile(session.fileData(file), name: file.name, to: peer)
+                let contents = try await session.fileData(file)
+                try await send(upload(file.name, to: peer.id), contents, name: file.name, to: peer)
             } else {
                 try await session.send(line.text, to: peer, preview: line.preview)
             }
@@ -380,14 +379,54 @@ final class AppModel {
     }
 
     func sendVoice(_ data: Data, name: String, to peer: User) {
-        perform { [self] in
-            uploading += 1
-            defer { uploading -= 1 }
-            try await session?.sendFile(data, name: name, to: peer)
+        let id = upload(name, to: peer.id)
+        perform { [self] in try await send(id, data, name: name, to: peer) }
+    }
+
+    private func upload(_ name: String, to peerId: String, cancellable: Bool = true) -> UUID {
+        let upload = Upload(peerId: peerId, name: name, cancellable: cancellable)
+        uploads.append(upload)
+        return upload.id
+    }
+
+    /// Tải một file đang có dòng chờ; dòng đã bị huỷ thì bỏ qua.
+    private func send(_ id: UUID, _ data: Data, name: String, to peer: User) async throws {
+        guard let session, uploads.contains(where: { $0.id == id }) else { return }
+        try await track(id) { progress in
+            try await session.sendFile(data, name: name, to: peer, progress: progress)
         }
     }
 
-    /// Gửi lần lượt để giữ đúng thứ tự đã chọn.
+    private func track(
+        _ id: UUID, _ work: @escaping (@escaping @Sendable (Double) -> Void) async throws -> Void
+    ) async throws {
+        let report: @Sendable (Double) -> Void = { [weak self] value in
+            Task { @MainActor in
+                if let i = self?.uploads.firstIndex(where: { $0.id == id }) { self?.uploads[i].progress = value }
+            }
+        }
+        let task = Task { try await work(report) }
+        if let i = uploads.firstIndex(where: { $0.id == id }) { uploads[i].task = task }
+        defer { uploads.removeAll { $0.id == id } }
+        do { try await task.value } catch is CancellationError {}
+    }
+
+    func cancelUpload(_ id: UUID) {
+        uploads.first { $0.id == id }?.task?.cancel()
+        uploads.removeAll { $0.id == id }
+    }
+
+    /// Gửi lại file thì không cho huỷ: huỷ sẽ mất luôn tin lỗi đang giữ file.
+    func resend(_ line: ChatLine, to peer: User) {
+        guard let session else { return }
+        perform { [self] in
+            guard let file = line.file else { return try await session.resend(line.id, peer: peer) }
+            try await track(upload(file.name, to: peer.id, cancellable: false)) { progress in
+                try await session.resend(line.id, peer: peer, progress: progress)
+            }
+        }
+    }
+
     /// Đưa vào khung chờ gửi, chưa gửi.
     func attach(_ urls: [URL], to peerId: String) {
         let read = urls.map { ($0, Attachment.read($0)) }
@@ -407,17 +446,17 @@ final class AppModel {
     func send(
         _ text: String, with items: [Attachment], to peer: User, replyingTo line: ChatLine?, preview: LinkPreview?
     ) {
+        // Hiện đủ các dòng chờ ngay, rồi gửi lần lượt để giữ đúng thứ tự đã chọn.
+        let queued = items.map { (upload($0.name, to: peer.id), $0) }
         perform { [self] in
             guard let session else { return }
             var failure: Error?
-            uploading += items.count
             if !text.isEmpty {
                 do { try await session.send(text, to: peer, replyingTo: line, preview: preview) }
                 catch { failure = error }
             }
-            for item in items {
-                do { try await session.sendFile(item.data, name: item.name, to: peer) } catch { failure = error }
-                uploading -= 1
+            for (id, item) in queued {
+                do { try await send(id, item.data, name: item.name, to: peer) } catch { failure = error }
             }
             if let failure { throw failure }
         }
@@ -528,6 +567,8 @@ final class AppModel {
         typing = [:]
         reminded = []
         attachments = [:]
+        uploads.forEach { $0.task?.cancel() }
+        uploads = []
         tab = .messages
         diaryAuthor = nil
         activity = []

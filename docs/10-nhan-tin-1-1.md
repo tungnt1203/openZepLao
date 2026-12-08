@@ -39,10 +39,10 @@ Cột "Hiện tại":
 ## Đọc lại
 | # | Tình huống | Hiện tại |
 |---|---|---|
-| D1 | Mở hội thoại có nhiều tin chưa đọc: đứng ở tin chưa đọc đầu tiên | **Thiếu**: luôn mở ở cuối |
-| D2 | Đang xem tin cũ thì có tin mới: không bị kéo xuống, có nút nhảy xuống | Chưa thử, chưa có nút |
+| D1 | Mở hội thoại có nhiều tin chưa đọc: đứng ở tin chưa đọc đầu tiên | **Đã làm**: chưa đọc nhiều thì mở tại vạch "Tin chưa đọc", ít thì vạch nằm ở cuối; đã kiểm bằng ảnh chụp |
+| D2 | Đang xem tin cũ thì có tin mới: không bị kéo xuống, có nút nhảy xuống | **Đã làm** nút xuống tin mới và số tin vừa đến; cần thử tay khi cuộn thật |
 | D3 | Lịch sử vài nghìn tin: mở và cuộn vẫn mượt | Chưa thử (`08` ghi nhận M3, M4) |
-| D4 | Tìm trong hội thoại và nhảy tới tin cũ | Chưa thử trên giao diện |
+| D4 | Tìm trong hội thoại và nhảy tới tin cũ | Nhảy tới tin cũ đã kiểm bằng ảnh chụp; ô tìm kiếm chưa thử tay |
 
 ## Thao tác trên tin
 | # | Tình huống | Hiện tại |

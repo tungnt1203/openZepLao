@@ -16,6 +16,11 @@ extension ChatView {
                 }
                 .padding(.horizontal, 12).padding(.top, 8)
             }
+            if !attached.isEmpty {
+                AttachmentTray(items: attached) { item in
+                    model.attachments[peer.id]?.removeAll { $0.id == item.id }
+                }
+            }
             HStack(alignment: .bottom, spacing: 8) {
                 HStack(spacing: 0) {
                     IconButton(icon: "paperclip", title: "Gửi ảnh hoặc file") { pickingFile = true }
@@ -57,7 +62,7 @@ extension ChatView {
                 }
                 .padding(.leading, 14).padding(.trailing, 4)
                 .background(Theme.field, in: RoundedRectangle(cornerRadius: 18))
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attached.isEmpty {
                     Button {
                         model.perform { try await model.session?.send("👍", to: peer) }
                     } label: { Text("👍").font(.system(size: 22)).frame(width: 36, height: 34) }
@@ -89,6 +94,38 @@ extension ChatView {
             if !Task.isCancelled { preview = found }
         }
         .disabled(chat?.left == true || readOnly)
+        .onAppear {
+            typingFocused = true
+            watchPaste()
+        }
+        .onDisappear { pasteMonitor.map(NSEvent.removeMonitor) }
+    }
+
+    /// File chờ gửi; đang sửa tin thì không gửi kèm.
+    var attached: [Attachment] { editingId == nil ? model.attachments[peer.id] ?? [] : [] }
+
+    var canAttach: Bool { editingId == nil && chat?.left != true && !readOnly && !isBlocked }
+
+    /// Ô nhập chữ nuốt ⌘V, nên phải bắt phím trước nó.
+    func watchPaste() {
+        pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // `keyCode` 9 là phím V, đúng cả khi đang bật bộ gõ khác.
+            guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                  event.keyCode == 9 || event.charactersIgnoringModifiers == "v",
+                  typingFocused, canAttach, event.window?.isKeyWindow == true,
+                  let pasted = Attachment.pasted(.general)
+            else { return event }
+            if let image = pasted.image {
+                if image.count <= maxFileSize {
+                    model.attach([Attachment(name: "anh-dan.png", data: image)], to: peer.id)
+                } else {
+                    model.error = AppModel.describe(APIError("file_too_large"))
+                }
+            } else {
+                model.attach(pasted.files, to: peer.id)
+            }
+            return nil
+        }
     }
 
     /// Link đầu tiên đang gõ, nếu cần xem trước.
@@ -114,19 +151,21 @@ extension ChatView {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        let files = attached
+        guard !text.isEmpty || !files.isEmpty else { return }
         guard text.count <= 4000 else { model.error = "Tin dài quá 4000 ký tự"; return }
         if let editing = editingId {
             stopEditing()
             model.perform { try await model.session?.edit(editing, text: text, peer: peer) }
             return
         }
-        let attached = preview?.url == draftLink ? preview : nil
+        let linked = preview?.url == draftLink ? preview : nil
         draft = ""
         preview = nil
         skippedLink = nil
         let quoted = replying
         replyingId = nil
-        model.perform { try await model.session?.send(text, to: peer, replyingTo: quoted, preview: attached) }
+        model.attachments[peer.id] = nil
+        model.send(text, with: files, to: peer, replyingTo: quoted, preview: linked)
     }
 }

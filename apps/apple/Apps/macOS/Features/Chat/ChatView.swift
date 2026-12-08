@@ -28,6 +28,7 @@ struct ChatView: View {
     @State var preview: LinkPreview?
     /// Link người dùng đã chọn không kèm xem trước.
     @State var skippedLink: String?
+    @State var pasteMonitor: Any?
     @State var recorder = VoiceRecorder()
     @FocusState var typingFocused: Bool
     @Environment(\.controlActiveState) var windowState
@@ -217,7 +218,7 @@ struct ChatView: View {
             model.perform { try await session?.setDraft(text, peerId: id) }
         }
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { model.sendFiles(urls, to: peer) }
+            if case .success(let urls) = result { model.attach(urls, to: peer.id) }
         }
         .sheet(item: $viewing) { ImageViewer(model: model, chatId: peer.id, lineId: $0.id) }
         // Chỉ tính là đã đọc khi cửa sổ đang được dùng.
@@ -228,11 +229,11 @@ struct ChatView: View {
         .sheet(isPresented: $showingProfile) { ProfileSheet(model: model, user: peer) }
         .sheet(isPresented: $showingMedia) { MediaSheet(model: model, chatId: peer.id) }
         .sheet(isPresented: $creatingPoll) { NewPollSheet(model: model, group: peer) }
-        // Kéo file từ Finder vào khung chat để gửi.
+        // Kéo file từ Finder vào khung chat để chờ gửi.
         .dropDestination(for: URL.self) { urls, _ in
-            let files = urls.filter { $0.isFileURL && !$0.hasDirectoryPath }
-            guard chat?.left != true, !readOnly, !isBlocked, !files.isEmpty else { return false }
-            model.sendFiles(files, to: peer)
+            let files = urls.filter(\.isFileURL)
+            guard canAttach, !files.isEmpty else { return false }
+            model.attach(files, to: peer.id)
             return true
         }
         .sheet(item: $forwarding) { ForwardSheet(model: model, line: $0) }

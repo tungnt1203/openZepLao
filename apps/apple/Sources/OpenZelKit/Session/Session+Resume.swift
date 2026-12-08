@@ -47,6 +47,7 @@ extension Session {
             me: saved.user, api: api, store: store, device: try Device.restore(state: data.device), data: data)
         session.deviceId = deviceId
         session.keys = keys
+        try session.recoverUploads()
         return session
     }
 

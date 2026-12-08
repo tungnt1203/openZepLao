@@ -94,6 +94,8 @@ struct Upload: Identifiable {
     let name: String
     let cancellable: Bool
     var progress = 0.0
+    /// Bản đã ghi trên máy của file đang chờ.
+    var staged: String?
     var task: Task<Void, Error>?
 }
 

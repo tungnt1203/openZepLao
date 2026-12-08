@@ -18,19 +18,44 @@ extension Session {
     public func sendFile(
         _ contents: Data, name: String, to peer: User, progress: (@Sendable (Double) -> Void)? = nil
     ) async throws {
+        try await sendStaged(try await stageFile(contents, name: name, to: peer), progress: progress)
+    }
+
+    /// Mã hoá và ghi file xuống máy trước khi tải lên, để tắt app giữa chừng không mất.
+    public func stageFile(_ contents: Data, name: String, to peer: User) async throws -> String {
         guard !contents.isEmpty, contents.count <= maxFileSize else { throw APIError("file_too_large") }
         let clean = try Files.stripMetadata(contents)
         guard clean.count <= maxFileSize else { throw APIError("file_too_large") }
         let sealed = try Files.seal(clean)
-        // Id tạm trên máy; tải lên xong thì đổi sang id của server.
         let local = newId()
         try sealed.ciphertext.write(to: cachePath(local), options: .atomic)
-        func reference(_ id: String) -> FileRef {
-            FileRef(
-                id: id, key: sealed.key, sha256: Data(SHA256.hash(data: sealed.ciphertext)),
-                name: String((name as NSString).lastPathComponent.prefix(200)), size: clean.count)
+        let file = FileRef(
+            id: local, key: sealed.key, sha256: Data(SHA256.hash(data: sealed.ciphertext)),
+            name: String((name as NSString).lastPathComponent.prefix(200)), size: clean.count)
+        try await queue.run { [self] in
+            data.staged.append(StagedFile(peer: peer, file: file))
+            try save()
         }
-        let id: String
+        return local
+    }
+
+    /// Bỏ một file đã ghi nhưng không gửi nữa.
+    public func discardStaged(_ id: String) async {
+        // Task riêng: người gọi có thể đang bị huỷ.
+        await Task { [self] in
+            try? await queue.run { [self] in
+                data.staged.removeAll { $0.file.id == id }
+                try? FileManager.default.removeItem(at: cachePath(id))
+                try save()
+            }
+        }.value
+    }
+
+    public func sendStaged(_ id: String, progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        let found = try await queue.run { [self] in data.staged.first { $0.file.id == id } }
+        guard let staged = found else { return }
+        let peer = staged.peer
+        let file: FileRef
         do {
             // Có nhóm trước thì server mới có hội thoại để gắn file vào.
             try await queue.run { [self] in
@@ -41,28 +66,51 @@ extension Session {
             struct Uploaded: Decodable { let id: String }
             try Task.checkCancellation()
             let reply = try await api.raw(
-                "POST", "/v1/files?to=\(peer.id)", body: sealed.ciphertext, progress: progress)
-            id = try JSONDecoder().decode(Uploaded.self, from: reply).id
+                "POST", "/v1/files?to=\(peer.id)", body: Data(contentsOf: cachePath(id)), progress: progress)
+            let remote = try JSONDecoder().decode(Uploaded.self, from: reply).id
             try Task.checkCancellation()
-            try FileManager.default.moveItem(at: cachePath(local), to: cachePath(id))
+            // Chép chứ không đổi tên: tới khi tin vào hàng chờ, bản ghi cũ vẫn phải dùng được.
+            try FileManager.default.copyItem(at: cachePath(id), to: cachePath(remote))
+            file = FileRef(
+                id: remote, key: staged.file.key, sha256: staged.file.sha256,
+                name: staged.file.name, size: staged.file.size)
         } catch {
             if Task.isCancelled {
-                try? FileManager.default.removeItem(at: cachePath(local))
+                await discardStaged(id)
                 throw CancellationError()
             }
             // Giữ file trong khung chat để gửi lại, không bắt người dùng chọn lại.
-            try await queue.run { [self] in try keepFailed(.file(reference(local)), peer: peer, error) }
+            try await queue.run { [self] in
+                data.staged.removeAll { $0.file.id == id }
+                try keepFailed(.file(staged.file), peer: peer, error)
+            }
             throw error
         }
         // Tải xong là đã gửi: bấm huỷ muộn không được làm dở dang bước này.
-        let file = reference(id)
         try await Task { [self] in
             try await queue.run { [self] in
-                try await ensureGroupOrKeep(.file(file), peer: peer)
+                do {
+                    try await ensureGroupOrKeep(.file(file), peer: peer)
+                } catch {
+                    data.staged.removeAll { $0.file.id == id }
+                    try save()
+                    throw error
+                }
+                data.staged.removeAll { $0.file.id == id }
                 try enqueue(.file(file), peerId: peer.id, id: newId())
+                try? FileManager.default.removeItem(at: cachePath(id))
                 try await flush()
             }
         }.value
+    }
+
+    /// Lúc mở app: file còn dở từ lần trước thành tin lỗi để người dùng gửi lại.
+    func recoverUploads() throws {
+        let left = data.staged
+        data.staged = []
+        for item in left {
+            try keepFailed(.file(item.file), peer: item.peer, APIError("interrupted"))
+        }
     }
 
     /// Gửi lại một tin lỗi. Vẫn lỗi thì tin lại nằm trong khung chat.
@@ -76,8 +124,9 @@ extension Session {
         if let file = line.file {
             // Đọc được nội dung rồi mới bỏ dòng cũ.
             let contents = try await fileData(file)
+            let staged = try await stageFile(contents, name: file.name, to: peer)
             try await deleteLine(lineId, peerId: peer.id)
-            try await sendFile(contents, name: file.name, to: peer, progress: progress)
+            try await sendStaged(staged, progress: progress)
             return
         }
         let quoted = try await queue.run { [self] in

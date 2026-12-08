@@ -23,7 +23,9 @@ struct ChatView: View {
     @State var missed = 0
     @State var pickingFile = false
     @State var replyingId: String?
-    @State var forwarding: ChatLine?
+    @State var forwarding: Forwarding?
+    /// Có giá trị nghĩa là đang chọn nhiều tin.
+    @State var selected: Set<String>?
     @State var showingGroup = false
     @State var showingProfile = false
     @State var showingMedia = false
@@ -131,7 +133,8 @@ struct ChatView: View {
                         let last = next >= lines.count || !Timeline.sameRun(row[row.count - 1], lines[next])
                         if row.contains(where: { $0.id == firstUnread }) { unreadDivider }
                         // Giờ, "Đã xem" và trạng thái gửi tính theo ảnh cuối của hàng.
-                        bubble(row[row.count - 1], album: row, first: first, last: last).padding(.top, first ? 6 : 0)
+                        selectable(row) { bubble(row[row.count - 1], album: row, first: first, last: last) }
+                            .padding(.top, first ? 6 : 0)
                     }
                     // Mốc đáy: còn thấy nó nghĩa là đang xem tin mới nhất.
                     Color.clear.frame(height: 1).id(Self.bottom)
@@ -241,7 +244,7 @@ struct ChatView: View {
                 }
                 .padding(.horizontal, 12).padding(.top, 6)
             }
-            composer
+            if selected == nil { composer } else { selectionBar }
         }
         if showingInfo {
             Divider()
@@ -278,7 +281,9 @@ struct ChatView: View {
             model.attach(files, to: peer.id)
             return true
         }
-        .sheet(item: $forwarding) { ForwardSheet(model: model, line: $0) }
+        .sheet(item: $forwarding) { item in
+            ForwardSheet(model: model, lines: item.lines) { selected = nil }
+        }
     }
 
     static let bottom = "cuoi-hoi-thoai"

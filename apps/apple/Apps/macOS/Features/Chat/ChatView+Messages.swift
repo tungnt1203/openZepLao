@@ -66,6 +66,8 @@ extension ChatView {
         } else if !readers.isEmpty {
             Label("Đã xem: \(readers.joined(separator: ", "))", systemImage: "eye")
                 .font(.caption2).foregroundStyle(Theme.accent)
+        } else if latest, let seq = line.seq, seq <= chat?.peerDeliveredSeq ?? 0 {
+            Label("Đã nhận", systemImage: "checkmark.circle").font(.caption2).foregroundStyle(.secondary)
         } else if latest {
             Label("Đã gửi", systemImage: "checkmark").font(.caption2).foregroundStyle(.secondary)
         }
@@ -244,7 +246,7 @@ extension ChatView {
                 Button(pinned ? "Bỏ ghim tin" : "Ghim tin") { pin(line, !pinned) }
             }
             // Bình chọn chuyển tiếp thì mất các lựa chọn nên không cho.
-            if line.poll == nil { Button("Chuyển tiếp…") { forwarding = line } }
+            if line.poll == nil { Button("Chuyển tiếp…") { forwarding = Forwarding(lines: [line]) } }
         }
         if line.file == nil && line.recalled != true {
             Button("Sao chép") {
@@ -276,6 +278,7 @@ extension ChatView {
             }
         }
         if line.seq != nil || line.failed != nil {
+            Button("Chọn nhiều tin") { selected = [line.id] }
             Button("Xoá ở máy này", role: .destructive) {
                 guard confirmed("Xoá tin ở máy này?", "Người khác vẫn còn tin này.", action: "Xoá") else { return }
                 model.perform { try await model.session?.deleteLine(line.id, peerId: peer.id) }

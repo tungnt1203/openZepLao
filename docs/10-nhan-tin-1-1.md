@@ -1,6 +1,6 @@
 # openZel: Làm sâu nhắn tin 1-1
 
-Trạng thái: đang làm nhóm 3.
+Trạng thái: xong bốn nhóm, đang dùng thử.
 
 Cột "Hiện tại":
 - **Có test**: đã có kiểm thử tự động cho phần xử lý, chưa chắc giao diện đúng
@@ -22,7 +22,7 @@ Cột "Hiện tại":
 | # | Tình huống | Hiện tại |
 |---|---|---|
 | T1 | Đang gửi, đã gửi, đã xem, lỗi | Có, chưa thử trên giao diện |
-| T2 | "Đã nhận" (máy người kia đã tải về, chưa mở) | **Thiếu** |
+| T2 | "Đã nhận" (máy người kia đã tải về, chưa mở) | **Đã làm** cho hội thoại 1-1, có test |
 | T3 | Lỗi hiện ngay cạnh tin hoặc ô nhập | **Đã sửa** cho khung chat đang mở, cần thử tay |
 
 ## Ảnh và file
@@ -49,7 +49,7 @@ Cột "Hiện tại":
 |---|---|---|
 | M1 | Trả lời, cảm xúc, sửa, thu hồi, ghim | Có test |
 | M2 | Bấm vào đoạn trích để nhảy tới tin gốc | Chưa thử |
-| M3 | Chọn nhiều tin để chuyển tiếp hoặc xoá | **Thiếu** |
+| M3 | Chọn nhiều tin để chuyển tiếp hoặc xoá | **Đã làm**: chuyển tiếp, xoá ở máy này; cần thử tay |
 
 ## Nhiều thiết bị
 | # | Tình huống | Hiện tại |

@@ -75,7 +75,8 @@ struct NewPollSheet: View {
 
 struct ForwardSheet: View {
     let model: AppModel
-    let line: ChatLine
+    let lines: [ChatLine]
+    var sent: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
 
     private var targets: [User] {
@@ -86,14 +87,16 @@ struct ForwardSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Chuyển tiếp tới").font(.headline)
-            Text(line.text).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            Text(lines.count == 1 ? lines[0].text : "\(lines.count) tin")
+                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             List(targets) { user in
                 HStack {
                     Avatar(user: user, size: 24)
                     Text(user.display_name)
                     Spacer()
                     Button("Gửi") {
-                        model.forward(line, to: user)
+                        model.forward(lines, to: user)
+                        sent()
                         dismiss()
                     }
                 }

@@ -11,7 +11,7 @@ func multiDeviceFlow(_ world: World) async throws -> Session {
     for i in 1...3 { try await a.send("offline \(i)", to: bUser) }
     b = try await signIn(phoneB, "b")
     await eventually("nhan bu dung thu tu sau khi mo lai") {
-        await texts(b, a.me.id) == ["chao Binh", "chao An", "xem nhung khong bao", "xem va bao", "offline 1", "offline 2", "offline 3"]
+        await texts(b, a.me.id) == ["chao Binh", "chao An", "da nhan chua", "xem nhung khong bao", "xem va bao", "offline 1", "offline 2", "offline 3"]
     }
 
     // B dang nhap may thu hai: ca hai may cung dung duoc.

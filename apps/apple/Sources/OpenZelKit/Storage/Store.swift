@@ -47,6 +47,9 @@ public struct Chat: Codable, Identifiable, Hashable {
     public var peerReadSeq: Int?
     /// "Đã xem" cuối cùng mình đã gửi.
     var sentReadSeq: Int?
+    /// Máy người kia đã tải tới `seq` này (chỉ hội thoại 1-1).
+    public var peerDeliveredSeq: Int?
+    var sentDeliveredSeq: Int?
     /// Có nghĩa đây là nhóm; khi đó `peer` mang id và tên nhóm.
     public var members: [GroupMember]?
     /// Id các tin được ghim chung, cũ trước.

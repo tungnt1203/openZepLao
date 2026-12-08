@@ -126,19 +126,41 @@ extension Session {
     }
 
     func sendReceipt(_ peerId: String) async throws {
-        guard sendsReadReceipts, let chat = data.chats[peerId], chat.left != true, chat.joined, !chat.pending,
-              let seq = chat.lines.compactMap({ $0.kind == .theirs ? $0.seq : nil }).max(),
+        guard sendsReadReceipts, let chat = data.chats[peerId], let seq = receivable(chat),
               seq > (chat.sentReadSeq ?? 0)
         else { return }
+        try await signal(.read(seq), to: peerId)
+        data.chats[peerId]?.sentReadSeq = seq
+        try save()
+    }
+
+    /// Báo "đã nhận" cho các hội thoại 1-1 vừa có tin mới. Lỗi thì lượt đồng bộ sau gửi lại.
+    func sendDelivered() async {
+        for (peerId, chat) in data.chats where !chat.isGroup && chat.cloud != true {
+            guard let seq = receivable(chat), seq > max(chat.sentDeliveredSeq ?? 0, chat.sentReadSeq ?? 0)
+            else { continue }
+            do {
+                try await signal(.delivered(seq), to: peerId)
+                data.chats[peerId]?.sentDeliveredSeq = seq
+                try save()
+            } catch { return }
+        }
+    }
+
+    /// Tin mới nhất của người kia, nếu được phép báo lại cho họ.
+    private func receivable(_ chat: Chat) -> Int? {
+        guard chat.left != true, chat.joined, !chat.pending else { return nil }
+        return chat.lines.compactMap { $0.kind == .theirs ? $0.seq : nil }.max()
+    }
+
+    private func signal(_ content: Content, to peerId: String) async throws {
         let group = groupId(peerId)
-        let ciphertext = try device.encrypt(conversationId: group, plaintext: try Content.read(seq).encoded())
+        let ciphertext = try device.encrypt(conversationId: group, plaintext: try content.encoded())
         // Lưu trạng thái khoá trước khi gửi, để không bao giờ dùng lại một khoá.
         try save()
         _ = try await transmit(Frame(
             to: peerId, client_msg_id: newId(), kind: "receipt",
             epoch: try device.epoch(conversationId: group), ciphertext: ciphertext))
-        data.chats[peerId]?.sentReadSeq = seq
-        try save()
     }
 
     /// Tín hiệu tạm, mất cũng không sao.

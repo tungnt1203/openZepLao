@@ -41,7 +41,7 @@ Cột "Hiện tại":
 |---|---|---|
 | D1 | Mở hội thoại có nhiều tin chưa đọc: đứng ở tin chưa đọc đầu tiên | **Đã làm**: chưa đọc nhiều thì mở tại vạch "Tin chưa đọc", ít thì vạch nằm ở cuối; đã kiểm bằng ảnh chụp |
 | D2 | Đang xem tin cũ thì có tin mới: không bị kéo xuống, có nút nhảy xuống | **Đã làm** nút xuống tin mới và số tin vừa đến; cần thử tay khi cuộn thật |
-| D3 | Lịch sử vài nghìn tin: mở và cuộn vẫn mượt | **Chưa đạt khi lịch sử rất dài** (bản debug): gửi một tin mất 0,13 s ở 1.000 tin, 0,5 s ở 5.000, 2 s ở 20.000. Nạp lúc mở app 0,4 s ở 20.000. Độ mượt khi cuộn chưa đo |
+| D3 | Lịch sử vài nghìn tin: mở và cuộn vẫn mượt | **Đã sửa phần gửi** (bản debug): 0,02 s ở 5.000 tin, 0,06 s ở 20.000. Nạp lúc mở app 0,4 s ở 20.000. Độ mượt khi cuộn chưa đo |
 | D4 | Tìm trong hội thoại và nhảy tới tin cũ | Nhảy tới tin cũ đã kiểm bằng ảnh chụp; ô tìm kiếm chưa thử tay |
 
 ## Thao tác trên tin

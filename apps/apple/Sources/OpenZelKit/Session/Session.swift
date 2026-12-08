@@ -139,6 +139,24 @@ public final class Session: @unchecked Sendable {
         }
     }
 
+    /// Vòng lặp nền gọi đều đặn. Trả `true` nếu vừa kết nối lại.
+    @discardableResult
+    public func keepAlive() async throws -> Bool {
+        do {
+            if !isConnected {
+                try await connect()
+                return true
+            }
+            // Còn kết nối vẫn có thể còn tin chờ, ví dụ vừa bị chặn vì gửi quá nhanh.
+            try await queue.run { [self] in
+                if !data.outbox.isEmpty { try await flush() }
+            }
+        } catch let error as APIError where error.code == "too_many_requests" {
+            // Không phải mất mạng: lượt sau gửi tiếp.
+        }
+        return false
+    }
+
     /// Giả lập mất mạng khi kiểm thử.
     func dropConnection() {
         listener?.cancel()

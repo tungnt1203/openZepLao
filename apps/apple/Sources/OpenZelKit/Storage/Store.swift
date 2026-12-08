@@ -341,11 +341,15 @@ final class Store {
                     try put("chat:\(tag(peerId))", JSONEncoder().encode(ChatRow(chat: header)))
                 }
                 if chat.lines == old?.lines { continue }
+                // Đoạn đầu không đổi thì bỏ qua: tính tên cho cả lịch sử mỗi lần lưu rất chậm.
+                let previous = old?.lines ?? []
+                var same = 0
+                while same < min(previous.count, chat.lines.count), previous[same] == chat.lines[same] { same += 1 }
                 var before: [String: ChatLine] = [:]
-                for line in old?.lines ?? [] { before[lineKey(peerId, line)] = line }
+                for line in previous.dropFirst(same) { before[lineKey(peerId, line)] = line }
                 // Số thứ tự phải tăng dần; chèn tin vào giữa thì đánh số lại các dòng sau nó.
-                var last = -1
-                for line in chat.lines {
+                var last = same > 0 ? order[lineKey(peerId, chat.lines[same - 1])] ?? -1 : -1
+                for line in chat.lines.dropFirst(same) {
                     let name = lineKey(peerId, line)
                     let unchanged = before.removeValue(forKey: name) == line
                     if let known = order[name], known > last {

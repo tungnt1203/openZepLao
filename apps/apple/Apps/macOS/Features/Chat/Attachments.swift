@@ -86,3 +86,47 @@ struct AttachmentTray: View {
         }
     }
 }
+
+/// Một file đang tải lên hoặc chờ tới lượt.
+struct Upload: Identifiable {
+    let id = UUID()
+    let peerId: String
+    let name: String
+    let cancellable: Bool
+    var progress = 0.0
+    var task: Task<Void, Error>?
+}
+
+struct UploadList: View {
+    let uploads: [Upload]
+    let cancel: (UUID) -> Void
+
+    var body: some View {
+        if !uploads.isEmpty {
+            // Nhiều file thì cuộn, không đẩy mất khung chat.
+            ScrollView {
+                VStack(spacing: 4) { ForEach(uploads, content: row) }
+            }
+            .frame(height: CGFloat(min(uploads.count, 4)) * 24)
+            .padding(.horizontal, 12).padding(.top, 6)
+        }
+    }
+
+    private func row(_ upload: Upload) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.up.circle").foregroundStyle(.secondary)
+            Text(upload.name).lineLimit(1).truncationMode(.middle).frame(width: 180, alignment: .leading)
+            ProgressView(value: upload.progress)
+            Text(upload.task == nil ? "Đang chờ" : upload.progress >= 1 ? "Sắp xong" : "\(Int(upload.progress * 100))%")
+                .monospacedDigit().foregroundStyle(.secondary).frame(width: 64, alignment: .trailing)
+            Button { cancel(upload.id) } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.plain)
+                .opacity(upload.cancellable && upload.progress < 1 ? 1 : 0)
+                .disabled(!upload.cancellable || upload.progress >= 1)
+                .help("Huỷ gửi file")
+                .accessibilityLabel("Huỷ gửi \(upload.name)")
+        }
+        .font(.caption)
+        .frame(height: 20)
+    }
+}

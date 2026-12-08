@@ -134,6 +134,12 @@ enum Snapshot {
         model.attach([file], to: group.id)
         try await save("cho-gui", output)
         model.attachments = [:]
+        model.uploads = [
+            Upload(peerId: group.id, name: "video-hop-lop.mp4", cancellable: true, progress: 0.42, task: Task {}),
+            Upload(peerId: group.id, name: "bao-cao-thang-12.pdf", cancellable: true),
+        ]
+        try await save("dang-tai", output)
+        model.uploads = []
         let cloud = try await me.openCloud()
         try await me.send("Mật khẩu wifi nhà: nhớ đổi cuối tháng", to: cloud)
         try await model.refresh()

@@ -9,7 +9,11 @@ final class Blocker: URLProtocol {
         !blocked.isEmpty && request.url?.absoluteString.contains(blocked) == true
     }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    /// Treo yêu cầu thay vì báo lỗi, như mạng rất chậm.
+    nonisolated(unsafe) static var hang = false
+    override func startLoading() {
+        if !Self.hang { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    }
     override func stopLoading() {}
 }
 
@@ -81,5 +85,26 @@ func queueFlow(_ accounts: (String, String)) async throws {
     let delivered = await lastFile(b, a.me.id)!
     check(try await b.fileData(delivered) == Data("file quan trong".utf8), "noi dung file dung")
     check(await chat(a, bUser.id)!.lines.allSatisfy { $0.failed == nil }, "het dong loi")
+    // Huy giua chung: khong gui, khong thanh tin loi, khong de lai file tren may.
+    final class Seen: @unchecked Sendable { var progress = 0.0 }
+    let seen = Seen()
+    try await a.sendFile(Data(repeating: 7, count: 200_000), name: "du.bin", to: bUser) { seen.progress = $0 }
+    check(seen.progress == 1, "bao tien do den 100%")
+    let cached = a.store.directory.appendingPathComponent("files")
+    let before = try FileManager.default.contentsOfDirectory(atPath: cached.path).count
+    URLProtocol.registerClass(Blocker.self)
+    Blocker.blocked = "/v1/files"
+    Blocker.hang = true
+    let upload = Task { try await a.sendFile(Data("bo giua chung".utf8), name: "huy.txt", to: bUser) }
+    try await Task.sleep(for: .seconds(1))
+    upload.cancel()
+    var cancelled = false
+    do { try await upload.value } catch is CancellationError { cancelled = true }
+    Blocker.hang = false
+    Blocker.blocked = ""
+    URLProtocol.unregisterClass(Blocker.self)
+    check(cancelled, "huy thi dung ngay")
+    check(await chat(a, bUser.id)!.lines.allSatisfy { $0.file?.name != "huy.txt" }, "file da huy khong nam trong khung chat")
+    check(try FileManager.default.contentsOfDirectory(atPath: cached.path).count == before, "khong de lai file tam")
     for session in [a, b] { await session.logout() }
 }

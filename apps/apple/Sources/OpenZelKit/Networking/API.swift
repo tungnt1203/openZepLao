@@ -118,6 +118,19 @@ public struct APIError: Error, Equatable {
     public init(_ code: String) { self.code = code }
 }
 
+/// Báo phần đã tải lên, từ 0 đến 1.
+private final class Progressed: NSObject, URLSessionTaskDelegate {
+    let report: @Sendable (Double) -> Void
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+        totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+    ) {
+        if totalBytesExpectedToSend > 0 { report(Double(totalBytesSent) / Double(totalBytesExpectedToSend)) }
+    }
+}
+
 struct API {
     let base: URL
     var token: String?
@@ -142,7 +155,9 @@ struct API {
     }
 
     /// Gửi hoặc nhận dữ liệu nhị phân.
-    func raw(_ method: String, _ path: String, body: Data? = nil) async throws -> Data {
+    func raw(
+        _ method: String, _ path: String, body: Data? = nil, progress: (@Sendable (Double) -> Void)? = nil
+    ) async throws -> Data {
         var request = URLRequest(url: URL(string: base.absoluteString + path)!)
         request.httpMethod = method
         request.timeoutInterval = 120
@@ -151,7 +166,7 @@ struct API {
         let result: (Data, URLResponse)
         do {
             if let body {
-                result = try await URLSession.shared.upload(for: request, from: body)
+                result = try await URLSession.shared.upload(for: request, from: body, delegate: progress.map(Progressed.init))
             } else {
                 result = try await URLSession.shared.data(for: request)
             }

@@ -30,10 +30,11 @@ Cột "Hiện tại":
 |---|---|---|
 | F1 | Dán ảnh từ bộ nhớ tạm bằng ⌘V | **Đã làm**, đã thử tay |
 | F2 | Xem trước và xác nhận trước khi gửi | **Đã làm**: chọn, dán, kéo thả đều vào khung chờ gửi |
-| F3 | Thấy tiến độ từng file, huỷ được | **Thiếu**: chỉ có một vòng quay chung |
+| F3 | Thấy tiến độ từng file, huỷ được | **Đã làm**, có test phần tiến độ và huỷ; cần thử tay |
 | F4 | Tải lên lỗi: file nằm lại trong khung chat, gửi lại được | **Đã sửa**, có test |
 | F5 | Chọn nhiều file, một file lỗi: các file còn lại vẫn gửi | **Đã sửa**, chưa có test (nằm ở tầng giao diện), cần thử tay |
 | F6 | Kéo thả file từ Finder | Vào khung chờ gửi, đã thử tay |
+| F7 | Tắt app khi file đang tải lên: mở lại file vẫn còn để gửi | **Lỗi**: file chưa tải xong thì mất, phải chọn lại |
 
 ## Đọc lại
 | # | Tình huống | Hiện tại |

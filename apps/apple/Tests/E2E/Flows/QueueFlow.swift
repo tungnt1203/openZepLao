@@ -106,5 +106,18 @@ func queueFlow(_ accounts: (String, String)) async throws {
     check(cancelled, "huy thi dung ngay")
     check(await chat(a, bUser.id)!.lines.allSatisfy { $0.file?.name != "huy.txt" }, "file da huy khong nam trong khung chat")
     check(try FileManager.default.contentsOfDirectory(atPath: cached.path).count == before, "khong de lai file tam")
-    for session in [a, b] { await session.logout() }
+    // Tat app khi file chua tai xong: mo lai van con de gui.
+    _ = try await a.stageFile(Data("chua kip tai".utf8), name: "do-dang.txt", to: bUser)
+    let folder = a.store.directory
+    await a.close()
+    let reopened = try Session.resume(server: server, directory: folder, keys: keys)!
+    let left = await chat(reopened, bUser.id)!.lines.filter { $0.file?.name == "do-dang.txt" }
+    check(left.count == 1 && left[0].failed == "interrupted", "file do dang hien lai thanh tin loi")
+    try await reopened.connect()
+    try await reopened.resend(left[0].id, peer: bUser)
+    await eventually("gui lai file do dang") { await lastFile(b, reopened.me.id)?.name == "do-dang.txt" }
+    let recovered = await lastFile(b, reopened.me.id)!
+    check(try await b.fileData(recovered) == Data("chua kip tai".utf8), "noi dung con nguyen")
+    check(reopened.data.staged.isEmpty, "khong con file cho")
+    for session in [reopened, b] { await session.logout() }
 }

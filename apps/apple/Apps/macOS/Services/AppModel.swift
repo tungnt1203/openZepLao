@@ -124,6 +124,7 @@ final class AppModel {
             "invalid_birthday": "Ngày sinh không hợp lệ",
             "invalid_avatar": "Không đọc được ảnh này",
             "no_microphone": "Không dùng được micro. Mở app từ OpenZel.app và cho phép trong Cài đặt hệ thống",
+            "interrupted": "Chưa tải lên xong khi app đóng",
             "already_open": "Tài khoản này đang mở ở một cửa sổ khác trên máy",
             "invalid_tags": "Chỉ gắn thẻ được bạn bè, tối đa 20 người, và bài không để riêng tư",
             "invalid_report": "Ghi chú báo cáo tối đa 500 ký tự",
@@ -412,7 +413,12 @@ final class AppModel {
     }
 
     func cancelUpload(_ id: UUID) {
-        uploads.first { $0.id == id }?.task?.cancel()
+        let upload = uploads.first { $0.id == id }
+        if let task = upload?.task {
+            task.cancel()
+        } else if let staged = upload?.staged, let session {
+            Task { await session.discardStaged(staged) }
+        }
         uploads.removeAll { $0.id == id }
     }
 
@@ -447,16 +453,34 @@ final class AppModel {
         _ text: String, with items: [Attachment], to peer: User, replyingTo line: ChatLine?, preview: LinkPreview?
     ) {
         // Hiện đủ các dòng chờ ngay, rồi gửi lần lượt để giữ đúng thứ tự đã chọn.
-        let queued = items.map { (upload($0.name, to: peer.id), $0) }
+        let rows = items.map { (upload($0.name, to: peer.id), $0) }
         perform { [self] in
             guard let session else { return }
             var failure: Error?
+            // Ghi hết file xuống máy trước, kể cả file chưa tới lượt, để tắt app không mất.
+            var queued: [(UUID, String)] = []
+            for (id, item) in rows {
+                do {
+                    let staged = try await session.stageFile(item.data, name: item.name, to: peer)
+                    if let i = uploads.firstIndex(where: { $0.id == id }) {
+                        uploads[i].staged = staged
+                        queued.append((id, staged))
+                    } else {
+                        await session.discardStaged(staged)
+                    }
+                } catch {
+                    uploads.removeAll { $0.id == id }
+                    failure = error
+                }
+            }
             if !text.isEmpty {
                 do { try await session.send(text, to: peer, replyingTo: line, preview: preview) }
                 catch { failure = error }
             }
-            for (id, item) in queued {
-                do { try await send(id, item.data, name: item.name, to: peer) } catch { failure = error }
+            for (id, staged) in queued where uploads.contains(where: { $0.id == id }) {
+                do {
+                    try await track(id) { try await session.sendStaged(staged, progress: $0) }
+                } catch { failure = error }
             }
             if let failure { throw failure }
         }

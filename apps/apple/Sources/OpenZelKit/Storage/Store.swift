@@ -141,6 +141,14 @@ struct Snapshot: Codable {
     var deviceId: String?
     var chats: [String: Chat] = [:]
     var outbox: [Outgoing] = []
+    /// File đã chọn gửi nhưng chưa tải lên xong.
+    var staged: [StagedFile] = []
+}
+
+struct StagedFile: Codable, Equatable {
+    let peer: User
+    /// `file.id` là bản mã nằm trên máy, chưa phải id của server.
+    let file: FileRef
 }
 
 public protocol KeyProvider {
@@ -280,6 +288,8 @@ final class Store {
                 snapshot.deviceId = String(decoding: plain, as: UTF8.self)
             } else if name == "outbox" {
                 snapshot.outbox = try decoder.decode([Outgoing].self, from: plain)
+            } else if name == "staged" {
+                snapshot.staged = try decoder.decode([StagedFile].self, from: plain)
             } else if name.hasPrefix("chat:") {
                 let chat = try decoder.decode(ChatRow.self, from: plain).chat
                 snapshot.chats[chat.id] = chat
@@ -320,6 +330,7 @@ final class Store {
             if snapshot.device != saved.device { try put("device", snapshot.device) }
             if snapshot.deviceId != saved.deviceId, let id = snapshot.deviceId { try put("deviceId", Data(id.utf8)) }
             if snapshot.outbox != saved.outbox { try put("outbox", JSONEncoder().encode(snapshot.outbox)) }
+            if snapshot.staged != saved.staged { try put("staged", JSONEncoder().encode(snapshot.staged)) }
             for (peerId, chat) in snapshot.chats {
                 let old = saved.chats[peerId]
                 var header = chat

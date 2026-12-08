@@ -108,6 +108,7 @@ public final class Session: @unchecked Sendable {
             try await session.uploadKeyPackages(count: 20, withLastResort: true)
         }
         session.keys = keys
+        try session.recoverUploads()
         // Không nhớ được thì vẫn đăng nhập, lần sau gõ lại.
         try? SavedSession(server: server.absoluteString, token: login.token, user: me).write(directory, keys)
         return session

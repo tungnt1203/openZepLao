@@ -34,7 +34,7 @@ Cột "Hiện tại":
 | F4 | Tải lên lỗi: file nằm lại trong khung chat, gửi lại được | **Đã sửa**, có test |
 | F5 | Chọn nhiều file, một file lỗi: các file còn lại vẫn gửi | **Đã sửa**, chưa có test (nằm ở tầng giao diện), cần thử tay |
 | F6 | Kéo thả file từ Finder | Vào khung chờ gửi, đã thử tay |
-| F7 | Tắt app khi file đang tải lên: mở lại file vẫn còn để gửi | **Lỗi**: file chưa tải xong thì mất, phải chọn lại |
+| F7 | Tắt app khi file đang tải lên: mở lại file vẫn còn để gửi | **Đã sửa**, có test: file hiện lại thành tin lỗi, bấm "Gửi lại" |
 
 ## Đọc lại
 | # | Tình huống | Hiện tại |

@@ -242,17 +242,24 @@ final class AppModel {
     }
 
     /// File phải tải lên lại, vì mỗi file chỉ người trong hội thoại đó lấy được.
-    func forward(_ line: ChatLine, to peer: User) {
+    /// Gửi lần lượt để giữ thứ tự; một tin lỗi không chặn các tin sau.
+    func forward(_ lines: [ChatLine], to peer: User) {
         perform { [self] in
             guard let session else { return }
-            if line.sticker == true {
-                try await session.sendSticker(line.text, to: peer)
-            } else if let file = line.file {
-                let contents = try await session.fileData(file)
-                try await send(upload(file.name, to: peer.id), contents, name: file.name, to: peer)
-            } else {
-                try await session.send(line.text, to: peer, preview: line.preview)
+            var failure: Error?
+            for line in lines {
+                do {
+                    if line.sticker == true {
+                        try await session.sendSticker(line.text, to: peer)
+                    } else if let file = line.file {
+                        let contents = try await session.fileData(file)
+                        try await send(upload(file.name, to: peer.id), contents, name: file.name, to: peer)
+                    } else {
+                        try await session.send(line.text, to: peer, preview: line.preview)
+                    }
+                } catch { failure = error }
             }
+            if let failure { throw failure }
         }
     }
 

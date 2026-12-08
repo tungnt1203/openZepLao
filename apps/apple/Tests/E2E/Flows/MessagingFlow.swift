@@ -28,6 +28,17 @@ func messagingFlow(_ world: World) async throws {
         check((error as? APIError)?.code == "already_open", "khong mo mot tai khoan hai lan")
     }
 
+    // Da nhan: may kia tai tin ve la bao, chua can mo xem.
+    try await a.send("da nhan chua", to: bUser)
+    await eventually("A thay B da nhan") {
+        let mine = await chat(a, bUser.id)?.lines.last { $0.text == "da nhan chua" }?.seq
+        let got = await chat(a, bUser.id)?.peerDeliveredSeq
+        return mine != nil && got == mine
+    }
+    let last = await chat(a, bUser.id)!.lines.last { $0.text == "da nhan chua" }!.seq!
+    check(await chat(a, bUser.id)!.peerReadSeq ?? 0 < last, "da nhan khong phai da xem")
+    check(await chat(b, a.me.id)!.unread != nil, "da nhan khong lam het chua doc")
+
     // Da xem va dang go.
     func lastMine(_ session: Session, _ peer: String) async -> Int? {
         await chat(session, peer)?.lines.last { $0.kind == .mine }?.seq

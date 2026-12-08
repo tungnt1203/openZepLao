@@ -145,9 +145,17 @@ extension Session {
         case "receipt":
             // Đọc không được (thiết bị mới) thì bỏ qua, không cần báo.
             guard joined,
-                  case .application(let plaintext)? = try? device.process(conversationId: group, message: message.ciphertext),
-                  case .read(let seq) = Content(decoding: plaintext)
+                  case .application(let plaintext)? = try? device.process(conversationId: group, message: message.ciphertext)
             else { return }
+            let content = Content(decoding: plaintext)
+            if case .delivered(let seq) = content {
+                if !own {
+                    let previous = data.chats[peerId]?.peerDeliveredSeq ?? 0
+                    data.chats[peerId]?.peerDeliveredSeq = max(seq, previous)
+                }
+                return
+            }
+            guard case .read(let seq) = content else { return }
             if !own && isGroup(peerId) {
                 var reads = data.chats[peerId]?.reads ?? [:]
                 reads[message.sender_id] = max(seq, reads[message.sender_id] ?? 0)

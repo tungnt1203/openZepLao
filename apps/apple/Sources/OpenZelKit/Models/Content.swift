@@ -53,6 +53,8 @@ enum Content: Equatable {
     case text(String)
     /// "Đã xem" tới `seq` này.
     case read(Int)
+    /// "Đã nhận": máy đã tải tin tới `seq` này, chưa chắc đã mở xem.
+    case delivered(Int)
     case file(FileRef)
     case reply(String, Quote)
     /// Tin chữ kèm bản xem trước link. Trên dây vẫn là loại "text" nên app cũ đọc được chữ.
@@ -100,6 +102,7 @@ enum Content: Equatable {
         switch self {
         case .text(let text): wire = Wire(v: 1, type: "text", text: text)
         case .read(let seq): wire = Wire(v: 1, type: "read", seq: seq)
+        case .delivered(let seq): wire = Wire(v: 1, type: "delivered", seq: seq)
         case .file(let file): wire = Wire(v: 1, type: "file", file: file)
         case .reply(let text, let quote): wire = Wire(v: 1, type: "text", text: text, reply: quote)
         case .linked(let text, let preview, let quote):
@@ -145,6 +148,7 @@ enum Content: Equatable {
         case ("sticker", _, _) where wire?.sticker?.count == 1: self = .sticker(wire!.sticker!)
         case ("recall", _, _) where wire?.target != nil: self = .recall(target: wire!.target!)
         case ("read", _, let seq?): self = .read(seq)
+        case ("delivered", _, let seq?): self = .delivered(seq)
         case ("file", _, _) where wire?.file != nil: self = .file(wire!.file!)
         default: self = .unsupported
         }
@@ -186,7 +190,7 @@ enum Content: Equatable {
     var display: String {
         switch self {
         case .text(let text), .reply(let text, _), .linked(let text, _, _): text
-        case .read, .react, .recall, .pin, .vote, .edit: ""
+        case .read, .delivered, .react, .recall, .pin, .vote, .edit: ""
         case .poll(let question, _): "Bình chọn: \(question)"
         case .file(let file): file.name
         case .sticker(let sticker): sticker

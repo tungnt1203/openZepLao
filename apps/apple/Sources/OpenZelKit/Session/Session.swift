@@ -192,7 +192,10 @@ public final class Session: @unchecked Sendable {
     }
 
     public func sync() async throws {
-        try await queue.run { [self] in try await syncLocked() }
+        try await queue.run { [self] in
+            try await syncLocked()
+            await sendDelivered()
+        }
     }
 
     public func chats() async -> [Chat] {

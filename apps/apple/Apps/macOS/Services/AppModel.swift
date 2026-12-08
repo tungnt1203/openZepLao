@@ -32,6 +32,8 @@ final class AppModel {
     var busy = false
     var online = false
     var uploading = 0
+    /// Ảnh, file chờ gửi theo hội thoại; đổi hội thoại rồi quay lại vẫn còn.
+    var attachments: [String: [Attachment]] = [:]
     /// Cập nhật theo vòng làm mới, để biết tin nào đến giờ nhắc.
     var now = Date()
     private var reminded: Set<String> = []
@@ -386,26 +388,39 @@ final class AppModel {
     }
 
     /// Gửi lần lượt để giữ đúng thứ tự đã chọn.
-    func sendFiles(_ urls: [URL], to peer: User) {
+    /// Đưa vào khung chờ gửi, chưa gửi.
+    func attach(_ urls: [URL], to peerId: String) {
+        let read = urls.map { ($0, Attachment.read($0)) }
+        attach(read.compactMap(\.1), to: peerId)
+        let bad = read.filter { $0.1 == nil }.map(\.0.lastPathComponent)
+        if !bad.isEmpty { error = "Không thêm được (rỗng, lớn hơn 25 MB hoặc là thư mục): \(bad.joined(separator: ", "))" }
+    }
+
+    func attach(_ items: [Attachment], to peerId: String) {
+        error = nil
+        let all = (attachments[peerId] ?? []) + items
+        attachments[peerId] = Array(all.prefix(Attachment.limit))
+        if all.count > Attachment.limit { error = "Mỗi lần gửi tối đa \(Attachment.limit) file" }
+    }
+
+    /// Chữ đi trước, rồi từng file. Cái nào lỗi thì nằm lại trong khung chat, cái sau vẫn đi.
+    func send(
+        _ text: String, with items: [Attachment], to peer: User, replyingTo line: ChatLine?, preview: LinkPreview?
+    ) {
         perform { [self] in
-            // Một file lỗi không được chặn các file sau.
+            guard let session else { return }
             var failure: Error?
-            for url in urls {
-                do { try await upload(url, to: peer) } catch { failure = error }
+            uploading += items.count
+            if !text.isEmpty {
+                do { try await session.send(text, to: peer, replyingTo: line, preview: preview) }
+                catch { failure = error }
+            }
+            for item in items {
+                do { try await session.sendFile(item.data, name: item.name, to: peer) } catch { failure = error }
+                uploading -= 1
             }
             if let failure { throw failure }
         }
-    }
-
-    private func upload(_ url: URL, to peer: User) async throws {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        // Xem kích thước trước, để không đọc cả file quá lớn vào bộ nhớ.
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        guard size <= maxFileSize else { throw APIError("file_too_large") }
-        uploading += 1
-        defer { uploading -= 1 }
-        try await session?.sendFile(Data(contentsOf: url), name: url.lastPathComponent, to: peer)
     }
 
     /// Gửi nhiều nhất 3 giây một lần trong lúc đang gõ.
@@ -512,6 +527,7 @@ final class AppModel {
         avatarVersions = [:]
         typing = [:]
         reminded = []
+        attachments = [:]
         tab = .messages
         diaryAuthor = nil
         activity = []

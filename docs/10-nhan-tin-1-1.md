@@ -1,6 +1,6 @@
 # openZel: Làm sâu nhắn tin 1-1
 
-Trạng thái: đang làm nhóm 1.
+Trạng thái: đang làm nhóm 2.
 
 Cột "Hiện tại":
 - **Có test**: đã có kiểm thử tự động cho phần xử lý, chưa chắc giao diện đúng
@@ -28,12 +28,12 @@ Cột "Hiện tại":
 ## Ảnh và file
 | # | Tình huống | Hiện tại |
 |---|---|---|
-| F1 | Dán ảnh từ bộ nhớ tạm bằng ⌘V | **Thiếu** |
-| F2 | Xem trước và xác nhận trước khi gửi | **Thiếu**: chọn là gửi ngay |
+| F1 | Dán ảnh từ bộ nhớ tạm bằng ⌘V | **Đã làm**, đã thử tay |
+| F2 | Xem trước và xác nhận trước khi gửi | **Đã làm**: chọn, dán, kéo thả đều vào khung chờ gửi |
 | F3 | Thấy tiến độ từng file, huỷ được | **Thiếu**: chỉ có một vòng quay chung |
 | F4 | Tải lên lỗi: file nằm lại trong khung chat, gửi lại được | **Đã sửa**, có test |
 | F5 | Chọn nhiều file, một file lỗi: các file còn lại vẫn gửi | **Đã sửa**, chưa có test (nằm ở tầng giao diện), cần thử tay |
-| F6 | Kéo thả file từ Finder | Có, chưa thử |
+| F6 | Kéo thả file từ Finder | Vào khung chờ gửi, đã thử tay |
 
 ## Đọc lại
 | # | Tình huống | Hiện tại |
